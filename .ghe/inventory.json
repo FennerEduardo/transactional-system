@@ -1,6 +1,6 @@
 {
   "version": "2",
-  "cliVersion": "3.3.0",
+  "cliVersion": "3.5.0",
   "features": {
     "features/transactional-system.feature": {
       "checksum": "a5b7ba91b09662e3587bb3cb083d37b7387f7c4f155eae39254605b578199355",
@@ -172,9 +172,9 @@
     {
       "filePath": "src/Api/Auth/JwtTenant.cs",
       "type": "test",
-      "checksum": "795bb844a5be6e53251d2e9e4989a4054ac6d60d22bdca174645e49c0a2bf9bf",
+      "checksum": "551e14c048322d5eeda169f2bd18a8def6598917b52a50ee8a4aa99a0f7956a8",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-11-26T12:41:55.947Z"
     },
     {
       "filePath": "src/Api/Program.cs",
@@ -193,9 +193,9 @@
     {
       "filePath": "src/Api/TransactionalSystemEndpoints.cs",
       "type": "test",
-      "checksum": "d765360a5406c04f9cf8f0164ed595712a407e723bcd208d1fb805128f215358",
+      "checksum": "c9685b27992d570340b0735e24d3a1918d90d927808abb446ac4564a2a61e019",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-11-26T12:41:55.947Z"
     },
     {
       "filePath": "src/Api/Workers/OutboxRelayWorker.cs",
@@ -207,9 +207,9 @@
     {
       "filePath": "src/Domain/Kernel/DomainValidationException.cs",
       "type": "test",
-      "checksum": "75f93a5825c664e167377fce1e7796e5e422a0ca18c26d08e5fa6549d9cf8053",
+      "checksum": "43a1ddb0c7306580e9382f5b20fa242b5d270380df7985ad9ef53569d61e04b8",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-11-26T12:41:55.947Z"
     },
     {
       "filePath": "src/Domain/Kernel/TransactionalSystemAggregate.cs",
@@ -240,6 +240,13 @@
       "generatedAt": "2026-10-25T04:55:37.929Z"
     },
     {
+      "filePath": "src/Runtime/Accounts.cs",
+      "type": "test",
+      "checksum": "8556c75c21d552bd1da3d6df4039ab75b1711416a43616a53d84b0efd73416c2",
+      "feature": "features/transactional-system.feature",
+      "generatedAt": "2026-11-26T12:41:55.947Z"
+    },
+    {
       "filePath": "src/Runtime/Brokers.cs",
       "type": "test",
       "checksum": "0a37783994014cbb26ad31a6c63b8e061ee3e5c7d9365266cf4ddd97574e7040",
@@ -249,9 +256,9 @@
     {
       "filePath": "src/Runtime/CommandService.cs",
       "type": "test",
-      "checksum": "87ec8a140fd8f4c1204f275d00a2d9bace6db97fadba188a4362773fb4a2204d",
+      "checksum": "ac854069ac994bb393c3ab01db633ea4c066db0ae672ddbbee427efde03a60fa",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-11-26T12:41:55.947Z"
     },
     {
       "filePath": "src/Runtime/Connections.cs",
@@ -259,6 +266,13 @@
       "checksum": "e3a28cacfa10ef1f8613cfdfb9f0548257628fea580eca17199c09fb89751511",
       "feature": "features/transactional-system.feature",
       "generatedAt": "2026-10-25T04:55:37.929Z"
+    },
+    {
+      "filePath": "src/Runtime/Contract.cs",
+      "type": "test",
+      "checksum": "ee706e82ed50ffb91fc169a26bf2f5df25d3cc8ffa59451d1fbd869e55b31d12",
+      "feature": "features/transactional-system.feature",
+      "generatedAt": "2026-11-26T12:41:55.947Z"
     },
     {
       "filePath": "src/Runtime/InboxConsumer.cs",
@@ -284,9 +298,9 @@
     {
       "filePath": "src/Runtime/Schema.cs",
       "type": "test",
-      "checksum": "f76f8ccdb6c0c3f212de3b59928d79467694cc634137fb63f635ed4af571b59b",
+      "checksum": "1f062e39d97ba0db5fc700741534d3f3ec3bb39901ccf6d2979f95a0fea2c02f",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-11-26T12:41:55.947Z"
     },
     {
       "filePath": "src/Runtime/Telemetry.cs",
@@ -305,9 +319,9 @@
     {
       "filePath": "tests/transactionalsystem.Tests/Api/TransactionalSystemHttpTests.cs",
       "type": "test",
-      "checksum": "f364c4bc87c474bab1b4c6aebc99d0340ec9d86f642c590924e6fd7cd56e9290",
+      "checksum": "457ca1d963669ffc4364bbbaad4b60c722ee7686898b97f97f1c2787944e27ca",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-11-26T12:41:55.947Z"
     },
     {
       "filePath": "tests/transactionalsystem.Tests/Domain/TransactionalSystemAggregateTests.cs",
@@ -326,9 +340,9 @@
     {
       "filePath": "tests/transactionalsystem.Tests/Runtime/RuntimeIntegrationTests.cs",
       "type": "test",
-      "checksum": "319c0a4344d0b7400c8b492db9e8bca846f9e570ebd4f2b82d36b947cbfdb892",
+      "checksum": "968a2a9e002960f1a840353dab34074dfed639204b2bb00b208820fc83da6abc",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-11-26T12:41:55.947Z"
     },
     {
       "filePath": "tests/transactionalsystem.Tests/Steps/TransactionalSystemStepDefinitions.cs",
@@ -340,16 +354,16 @@
     {
       "filePath": "tests/transactionalsystem.Tests/transactionalsystem.Tests.csproj",
       "type": "test",
-      "checksum": "baef33d130340de5ad2d84b1caf8ecdbcc43ebe71dd3c42140a13ce338cf2877",
+      "checksum": "2b7996e6071014715e90e349eb0d181e546797863f2d99fed5fffba66f1ec7f9",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-11-26T12:41:55.947Z"
     },
     {
       "filePath": "transactional-system.csproj",
       "type": "config",
-      "checksum": "30ba2f334a8e8c252f3283bd1ec8fa4cf85e3c6d4aa2d9f7ef617a8b9ec210c7",
+      "checksum": "2d77dcec499767d7229b9b9ecaae3467a8b57dd7eb340fc29cd2deafc38abc07",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-11-26T12:41:55.947Z"
     },
     {
       "filePath": "transactionalsystem.contract.cs",

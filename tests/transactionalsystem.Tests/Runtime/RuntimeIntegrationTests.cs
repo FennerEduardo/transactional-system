@@ -19,6 +19,10 @@ public sealed class RuntimeIntegrationTests : IAsyncLifetime
 {
     private const string Command = "process_transactional_system";
     private const string Event = "TransactionalSystemProcessed";
+    /// <summary>A payload that passes the command's rules (from the feature's fields).</summary>
+    private static readonly Dictionary<string, object?> Payload = new();
+    private static readonly string[] Required = [];
+    private static readonly string[] Roles = [];
     private readonly NpgsqlDataSource _db;
     private readonly string _schema;
     private readonly string _uid;
@@ -89,7 +93,7 @@ public sealed class RuntimeIntegrationTests : IAsyncLifetime
     public async Task IT1_AtomicWriteAndRollback()
     {
         var service = new CommandService(_db, _schema);
-        var result = await service.HandleAsync(new("t1", "agg-1", Command));
+        var result = await service.HandleAsync(new("t1", "agg-1", Command, Payload));
         Assert.Equal(("created", Event, 1L), (result.Status, result.EventType, result.Version!.Value));
         Assert.Equal(1, (await service.LoadAsync("t1", "agg-1"))!.Version);
         Assert.Equal(1, await Count("ghk_outbox", "aggregate_id = $1", "agg-1"));
@@ -105,7 +109,7 @@ public sealed class RuntimeIntegrationTests : IAsyncLifetime
     public async Task IT2_ConcurrentIdempotentRequests()
     {
         var service = new CommandService(_db, _schema);
-        var results = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Task.Run(() => service.HandleAsync(new("t1", "agg-1", Command, IdempotencyKey: "key-1")))));
+        var results = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Task.Run(() => service.HandleAsync(new("t1", "agg-1", Command, Payload, IdempotencyKey: "key-1")))));
         Assert.Equal(1, await Count("ghk_outbox"));
         Assert.Equal(1, (await service.LoadAsync("t1", "agg-1"))!.Version);
         Assert.Single(results, r => r.Status == "created");
@@ -116,7 +120,7 @@ public sealed class RuntimeIntegrationTests : IAsyncLifetime
     public async Task IT3_ConcurrentRelaysPublishExactlyOnce()
     {
         var service = new CommandService(_db, _schema);
-        for (var i = 0; i < 20; i++) await service.HandleAsync(new("t1", $"agg-{i}", Command));
+        for (var i = 0; i < 20; i++) await service.HandleAsync(new("t1", $"agg-{i}", Command, Payload));
         async Task<int> Drain(string worker)
         {
             await using var publisher = await _broker.PublisherAsync(_topology.Exchange);
@@ -134,12 +138,41 @@ public sealed class RuntimeIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task IT8_ReadsReturnWhatCommandsWrote_FieldsAndRolesAreEnforced()
+    {
+        var service = new CommandService(_db, _schema);
+        await service.HandleAsync(new("t1", "read-1", Command, Payload));
+        var item = await service.GetAsync("t1", "TransactionalSystem", "read-1");
+        Assert.NotNull(item);
+        Assert.Equal("read-1", item!["id"]);
+        foreach (var (k, v) in Payload)
+        {
+            if (Contracts.Secret.IsMatch(k)) Assert.False(item.ContainsKey(k));
+            else if (k is not ("id" or "state" or "version")) Assert.Equal(System.Text.Json.JsonSerializer.Serialize(v), System.Text.Json.JsonSerializer.Serialize(item[k]));
+        }
+        Assert.Contains((await service.ListAsync("t1", "TransactionalSystem")).Items, i => (string)i["id"]! == "read-1");
+        Assert.Equal(0, (await service.ListAsync("t2", "TransactionalSystem")).Total);
+        Assert.Null(await service.GetAsync("t2", "TransactionalSystem", "read-1"));
+        if (Required.Length > 0)
+        {
+            var invalid = await Assert.ThrowsAsync<DomainValidationException>(() => service.HandleAsync(new("t1", "read-2", Command, new Dictionary<string, object?>())));
+            Assert.Contains($"{Required[0]} is required", invalid.Message);
+            Assert.Null(await service.LoadAsync("t1", "read-2"));
+        }
+        if (Roles.Length > 0)
+        {
+            await Assert.ThrowsAsync<ForbiddenException>(() => service.HandleAsync(new("t1", "read-3", Command, Payload, Caller: new Caller(null, [], []))));
+            await service.HandleAsync(new("t1", "read-3", Command, Payload, Caller: new Caller(null, [Roles[0]], [])));
+        }
+    }
+
+    [Fact]
     public async Task IT4_TenantIsolation()
     {
         var service = new CommandService(_db, _schema);
-        await service.HandleAsync(new("tenant-a", "shared-id", Command));
+        await service.HandleAsync(new("tenant-a", "shared-id", Command, Payload));
         Assert.Null(await service.LoadAsync("tenant-b", "shared-id"));
-        await service.HandleAsync(new("tenant-b", "shared-id", Command));
+        await service.HandleAsync(new("tenant-b", "shared-id", Command, Payload));
         Assert.Equal(1, (await service.LoadAsync("tenant-a", "shared-id"))!.Version);
         Assert.Equal(1, (await service.LoadAsync("tenant-b", "shared-id"))!.Version);
         Assert.Equal(1, await Count("ghk_outbox", "tenant_id = $1", "tenant-a"));
@@ -189,7 +222,7 @@ public sealed class RuntimeIntegrationTests : IAsyncLifetime
         var exported = new List<Activity>();
         using var provider = Sdk.CreateTracerProviderBuilder().AddSource(Telemetry.Source.Name).AddInMemoryExporter(exported).Build();
         var service = new CommandService(_db, _schema);
-        await service.HandleAsync(new("t1", "agg-1", Command, Traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"));
+        await service.HandleAsync(new("t1", "agg-1", Command, Payload, Traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"));
         await using (var cmd = _db.CreateCommand($"SELECT traceparent FROM {_schema}.ghk_outbox"))
             Assert.Contains("4bf92f3577b34da6a3ce929d0e0e4736", (string)(await cmd.ExecuteScalarAsync())!);
         await using (var publisher = await _broker.PublisherAsync(_topology.Exchange))

@@ -34,7 +34,8 @@ public sealed class CommandService
     };
 
     /// <summary>AggregateType: the feature's aggregate (e.g. TransactionalSystem); null means DefaultAggregate.</summary>
-    public sealed record Request(string TenantId, string AggregateId, string Command, IReadOnlyDictionary<string, object?>? Payload = null, string? IdempotencyKey = null, string? Traceparent = null, string? AggregateType = null)
+    /// <summary>Caller: the roles and permissions of the token, checked against the command's contract when given.</summary>
+    public sealed record Request(string TenantId, string AggregateId, string Command, IReadOnlyDictionary<string, object?>? Payload = null, string? IdempotencyKey = null, string? Traceparent = null, string? AggregateType = null, Caller? Caller = null)
     {
         public string Type => string.IsNullOrWhiteSpace(AggregateType) ? DefaultAggregate : AggregateType;
     }
@@ -42,6 +43,11 @@ public sealed class CommandService
     public sealed record Result(string Status, string AggregateId, string? EventType = null, long? Version = null);
 
     public sealed record Snapshot(string State, long Version);
+
+    /// <summary>A page of the reads: each item has id, state, version and the fields its commands wrote.</summary>
+    public sealed record ListResult(IReadOnlyList<Dictionary<string, object?>> Items, int Page, int Size, long Total);
+
+    private static readonly System.Text.RegularExpressions.Regex FieldName = new("^[A-Za-z_][A-Za-z0-9_]*$");
 
     private readonly NpgsqlDataSource _db;
     private readonly string _s;
@@ -55,6 +61,12 @@ public sealed class CommandService
     public async Task<Result> HandleAsync(Request req, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(req.TenantId)) throw new DomainValidationException("TenantId is required");
+        var op = Contracts.Command(req.Type, req.Command);
+        Contracts.Authorize(op, req.Caller, $"{req.Type}.{req.Command}");
+        // Fields starting with _ belong to the service (the identity's password hash): a command never writes them.
+        var payload = (req.Payload ?? new Dictionary<string, object?>()).Where(kv => !kv.Key.StartsWith('_')).ToDictionary(kv => kv.Key, kv => kv.Value);
+        Contracts.Validate(op, payload);
+        req = req with { Payload = payload };
         using var activity = Telemetry.Source.StartActivity($"{req.Type}.{req.Command}", ActivityKind.Internal, Telemetry.ParentFrom(req.Traceparent));
         activity?.SetTag("tenant.id", req.TenantId);
         activity?.SetTag("aggregate.id", req.AggregateId);
@@ -95,7 +107,8 @@ public sealed class CommandService
         if (!Aggregates.TryGetValue(req.Type, out var apply)) throw new DomainValidationException($"Unknown aggregate type {req.Type}");
         string? state = null;
         long version = 0;
-        await using (var load = new NpgsqlCommand($"SELECT state, version FROM {_s}.ghk_aggregates WHERE tenant_id = $1 AND aggregate_type = $2 AND id = $3 FOR UPDATE", conn)
+        var dataJson = "{}";
+        await using (var load = new NpgsqlCommand($"SELECT state, version, data FROM {_s}.ghk_aggregates WHERE tenant_id = $1 AND aggregate_type = $2 AND id = $3 FOR UPDATE", conn)
         { Parameters = { new() { Value = req.TenantId }, new() { Value = req.Type }, new() { Value = req.AggregateId } } })
         await using (var reader = await load.ExecuteReaderAsync(ct))
         {
@@ -103,13 +116,25 @@ public sealed class CommandService
             {
                 state = reader.GetString(0);
                 version = reader.GetInt32(1);
+                dataJson = reader.GetString(2);
             }
         }
-        var applied = apply(req.AggregateId, state, version, req.Command, req.Payload);
+        // Secrets (a password, a reset token) are validated, never stored: not in the read model, not in the event.
+        var kept = (req.Payload ?? new Dictionary<string, object?>()).Where(kv => !Contracts.Secret.IsMatch(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
+        var applied = apply(req.AggregateId, state, version, req.Command, kept);
+        // The read model: the fields the commands wrote, the last value of each.
+        var data = ParseData(dataJson);
+        foreach (var (k, v) in kept) data[k] = Contracts.ToElement(v);
 
-        await Exec(conn, $"INSERT INTO {_s}.ghk_aggregates (tenant_id, aggregate_type, id, state, version) VALUES ($1, $2, $3, $4, $5) " +
-            "ON CONFLICT (tenant_id, aggregate_type, id) DO UPDATE SET state = EXCLUDED.state, version = EXCLUDED.version, updated_at = now()",
-            ct, req.TenantId, req.Type, req.AggregateId, applied.State, (int)applied.Version);
+        await Exec(conn, $"INSERT INTO {_s}.ghk_aggregates (tenant_id, aggregate_type, id, state, version, data, deleted) VALUES ($1, $2, $3, $4, $5, $6, $7) " +
+            "ON CONFLICT (tenant_id, aggregate_type, id) DO UPDATE SET state = EXCLUDED.state, version = EXCLUDED.version, data = EXCLUDED.data, deleted = EXCLUDED.deleted, updated_at = now()",
+            ct, req.TenantId, req.Type, req.AggregateId, applied.State, (int)applied.Version, JsonSerializer.Serialize(data), Contracts.Command(req.Type, req.Command)?.Deletes == true);
+        // A command of a role aggregate (AssignDocente) gives its role to the user it names, or to the caller.
+        if (Contracts.All.TryGetValue(req.Type, out var grantsOf) && grantsOf.Grants.TryGetValue(req.Command, out var role))
+        {
+            var user = kept.TryGetValue("user_id", out var uid) && uid is not null ? Contracts.ToElement(uid).ToString() : req.Caller?.Subject;
+            if (!string.IsNullOrEmpty(user)) await Exec(conn, "UPDATE __SCHEMA__.ghk_aggregates SET data = jsonb_set(data::jsonb, '{roles}', (SELECT COALESCE(jsonb_agg(DISTINCT r), '[]'::jsonb) FROM jsonb_array_elements_text(COALESCE(data::jsonb -> 'roles', '[]'::jsonb) || jsonb_build_array($3::text)) AS r))::text, version = version + 1, updated_at = now() WHERE tenant_id = $1 AND aggregate_type = 'User' AND NOT deleted AND (id = $2 OR data::jsonb ->> 'legacy_id' = $2)".Replace("__SCHEMA__", _s), ct, req.TenantId, user, role);
+        }
         await Exec(conn, $"INSERT INTO {_s}.ghk_outbox (id, tenant_id, aggregate_id, event_type, payload, traceparent) VALUES ($1, $2, $3, $4, $5, $6)",
             ct, Guid.NewGuid().ToString(), req.TenantId, req.AggregateId, applied.EventType, JsonSerializer.Serialize(applied.Event, applied.Event.GetType()), (object?)traceparent ?? DBNull.Value);
         var result = new Result("created", req.AggregateId, applied.EventType, applied.EventVersion);
@@ -129,6 +154,76 @@ public sealed class CommandService
         cmd.Parameters.Add(new() { Value = aggregateId });
         await using var reader = await cmd.ExecuteReaderAsync();
         return await reader.ReadAsync() ? new Snapshot(reader.GetString(0), reader.GetInt32(1)) : null;
+    }
+
+    internal static Dictionary<string, JsonElement> ParseData(string? json)
+    {
+        try
+        {
+            return string.IsNullOrWhiteSpace(json) ? new() : JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json) ?? new();
+        }
+        catch (JsonException)
+        {
+            return new();
+        }
+    }
+
+    /// <summary>An aggregate as the reads return it: the fields its commands wrote (none starting with _), id, state and version.</summary>
+    private static Dictionary<string, object?> Item(string id, string state, int version, string data)
+    {
+        var item = ParseData(data).Where(kv => !kv.Key.StartsWith('_')).ToDictionary(kv => kv.Key, kv => (object?)kv.Value);
+        item["id"] = id;
+        item["state"] = state;
+        item["version"] = version;
+        return item;
+    }
+
+    /// <summary>
+    /// The tenant's aggregates of a type that no command deleted, newest first. Filters keep those whose field equals
+    /// the value (?editorial_id=7: the ListXByEditorial reads of the features).
+    /// </summary>
+    public async Task<ListResult> ListAsync(string tenantId, string aggregateType, IReadOnlyDictionary<string, string>? filters = null, int page = 1, int size = 20, Caller? caller = null)
+    {
+        if (caller is not null && Contracts.All.TryGetValue(aggregateType, out var contract)) Contracts.Authorize(contract.List, caller, $"{aggregateType}.list");
+        var p = Math.Max(1, page);
+        var n = Math.Clamp(size, 1, 200);
+        var where = new List<string> { "tenant_id = $1", "aggregate_type = $2", "NOT deleted" };
+        var args = new List<object> { tenantId, aggregateType };
+        foreach (var (k, v) in filters ?? new Dictionary<string, string>())
+        {
+            if (!FieldName.IsMatch(k) || k.StartsWith('_')) continue;
+            args.Add(k);
+            args.Add(v);
+            where.Add($"(data::jsonb ->> ${args.Count - 1}) = ${args.Count}");
+        }
+        var from = $"FROM {_s}.ghk_aggregates WHERE {string.Join(" AND ", where)}";
+        await using var conn = await _db.OpenConnectionAsync();
+        long total;
+        await using (var count = new NpgsqlCommand($"SELECT count(*) {from}", conn))
+        {
+            foreach (var a in args) count.Parameters.Add(new NpgsqlParameter { Value = a });
+            total = (long)(await count.ExecuteScalarAsync())!;
+        }
+        var items = new List<Dictionary<string, object?>>();
+        await using (var select = new NpgsqlCommand($"SELECT id, state, version, data {from} ORDER BY updated_at DESC, id LIMIT {n} OFFSET {(p - 1) * n}", conn))
+        {
+            foreach (var a in args) select.Parameters.Add(new NpgsqlParameter { Value = a });
+            await using var reader = await select.ExecuteReaderAsync();
+            while (await reader.ReadAsync()) items.Add(Item(reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetString(3)));
+        }
+        return new ListResult(items, p, n, total);
+    }
+
+    /// <summary>One aggregate of the tenant (null when it does not exist, belongs to another tenant or was deleted).</summary>
+    public async Task<Dictionary<string, object?>?> GetAsync(string tenantId, string aggregateType, string aggregateId, Caller? caller = null)
+    {
+        if (caller is not null && Contracts.All.TryGetValue(aggregateType, out var contract)) Contracts.Authorize(contract.Get, caller, $"{aggregateType}.get");
+        await using var cmd = _db.CreateCommand($"SELECT id, state, version, data FROM {_s}.ghk_aggregates WHERE tenant_id = $1 AND aggregate_type = $2 AND id = $3 AND NOT deleted");
+        cmd.Parameters.Add(new() { Value = tenantId });
+        cmd.Parameters.Add(new() { Value = aggregateType });
+        cmd.Parameters.Add(new() { Value = aggregateId });
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? Item(reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetString(3)) : null;
     }
 
     internal static async Task<int> Exec(NpgsqlConnection conn, string sql, CancellationToken ct, params object?[] args)

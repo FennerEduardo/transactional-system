@@ -21,7 +21,27 @@ public static class JwtTenant
     private static string ToBase64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     /// <summary>Tenant claim of a valid token (signature, exp, nbf checked), else null.</summary>
-    public static string? TenantFrom(string? authorization, string? secret)
+    public static string? TenantFrom(string? authorization, string? secret) => ClaimsFrom(authorization, secret)?.Tenant;
+
+    /// <summary>What a valid token with a tenant says: the tenant, the subject, the roles (roles claim) and the permissions (permissions or scope).</summary>
+    public sealed record TokenClaims(string Tenant, string? Subject, IReadOnlyList<string> Roles, IReadOnlyList<string> Permissions);
+
+    private static List<string> Strings(JsonElement root, string name) =>
+        !root.TryGetProperty(name, out var v) ? []
+        : v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Select(x => x.ToString()).ToList()
+        : v.ValueKind == JsonValueKind.String ? v.GetString()!.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries).ToList()
+        : [];
+
+    public static TokenClaims? ClaimsFrom(string? authorization, string? secret)
+    {
+        var root = Validate(authorization, secret);
+        if (root is not { } r || !r.TryGetProperty(TenantClaim, out var tenant) || tenant.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(tenant.GetString())) return null;
+        return new TokenClaims(tenant.GetString()!, r.TryGetProperty("sub", out var sub) && sub.ValueKind == JsonValueKind.String ? sub.GetString() : null,
+            Strings(r, "roles"), [.. Strings(r, "permissions"), .. Strings(r, "scope")]);
+    }
+
+    /// <summary>The claims of a valid HS256 token (signature, exp, nbf checked), else null.</summary>
+    private static JsonElement? Validate(string? authorization, string? secret)
     {
         if (string.IsNullOrEmpty(secret) || authorization is null || !authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return null;
         var parts = authorization[7..].Trim().Split('.');
@@ -38,7 +58,7 @@ public static class JwtTenant
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (root.TryGetProperty("exp", out var exp) && exp.ValueKind == JsonValueKind.Number && now >= exp.GetInt64()) return null;
             if (root.TryGetProperty("nbf", out var nbf) && nbf.ValueKind == JsonValueKind.Number && now < nbf.GetInt64()) return null;
-            return root.TryGetProperty(TenantClaim, out var tenant) && tenant.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(tenant.GetString()) ? tenant.GetString() : null;
+            return root.ValueKind == JsonValueKind.Object ? root.Clone() : null;
         }
         catch (Exception e) when (e is FormatException or JsonException or ArgumentException)
         {

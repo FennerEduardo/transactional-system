@@ -32,12 +32,29 @@ public sealed class TransactionalSystemHttpTests : IAsyncLifetime
         await _db.DisposeAsync();
     }
 
-    private static string Bearer(string? tenant, string secret = Secret) =>
-        "Bearer " + JwtTenant.Sign(tenant is null ? new Dictionary<string, object> { ["sub"] = "u1" } : new Dictionary<string, object> { [JwtTenant.TenantClaim] = tenant }, secret);
+    /// <summary>Every role the feature names: the token of a user allowed to do everything.</summary>
+    private static readonly string[] Roles = [];
+    private static readonly string[] CommandRoles = [];
+    private static readonly string[] Required = [];
+    /// <summary>A payload that passes the command's rules, and what the reads return of it.</summary>
+    private static readonly Dictionary<string, object?> Payload = new();
+    private static readonly Dictionary<string, object?> Visible = new();
 
-    private async Task<HttpResponseMessage> Post(string path, params (string Name, string Value)[] headers)
+    private static string Bearer(string? tenant, string secret = Secret, string[]? roles = null) =>
+        "Bearer " + JwtTenant.Sign(tenant is null ? new Dictionary<string, object> { ["sub"] = "u1" } : new Dictionary<string, object> { [JwtTenant.TenantClaim] = tenant, ["roles"] = roles ?? Roles }, secret);
+
+    private Task<HttpResponseMessage> Post(string path, params (string Name, string Value)[] headers) => PostBody(path, Payload, headers);
+
+    private async Task<HttpResponseMessage> PostBody(string path, object body, params (string Name, string Value)[] headers)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(new Dictionary<string, object>()) };
+        var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
+        foreach (var (name, value) in headers) request.Headers.TryAddWithoutValidation(name, value);
+        return await _factory.CreateClient().SendAsync(request);
+    }
+
+    private async Task<HttpResponseMessage> Get(string path, params (string Name, string Value)[] headers)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, path);
         foreach (var (name, value) in headers) request.Headers.TryAddWithoutValidation(name, value);
         return await _factory.CreateClient().SendAsync(request);
     }
@@ -74,5 +91,39 @@ public sealed class TransactionalSystemHttpTests : IAsyncLifetime
     {
         var response = await Post($"/api/v1/transactional-system/{Guid.NewGuid()}/no_such_command", ("Authorization", Bearer("acme")));
         Assert.Equal((HttpStatusCode)422, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Reads_back_what_the_commands_wrote_for_the_token_tenant_only()
+    {
+        var tenant = $"tenant-{Guid.NewGuid()}";
+        var id = Guid.NewGuid().ToString();
+        Assert.Equal(HttpStatusCode.Accepted, (await Post($"/api/v1/transactional-system/{id}/process_transactional_system", ("Authorization", Bearer(tenant)))).StatusCode);
+        var one = await Get($"/api/v1/transactional-system/{id}", ("Authorization", Bearer(tenant)));
+        Assert.Equal(HttpStatusCode.OK, one.StatusCode);
+        var item = await one.Content.ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>();
+        Assert.Equal(id, item!["id"].GetString());
+        foreach (var (k, v) in Visible) Assert.Equal(System.Text.Json.JsonSerializer.Serialize(v), item[k].GetRawText());
+        var page = await (await Get("/api/v1/transactional-system?size=200", ("Authorization", Bearer(tenant)))).Content.ReadAsStringAsync();
+        Assert.Contains(id, page);
+        Assert.Equal(HttpStatusCode.NotFound, (await Get($"/api/v1/transactional-system/{id}", ("Authorization", Bearer($"other-{tenant}")))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/transactional-system")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Rejects_a_payload_that_breaks_the_fields_with_422_and_the_fields()
+    {
+        if (Required.Length == 0) return;
+        var response = await PostBody($"/api/v1/transactional-system/{Guid.NewGuid()}/process_transactional_system", new Dictionary<string, object>(), ("Authorization", Bearer("acme")));
+        Assert.Equal((HttpStatusCode)422, response.StatusCode);
+        Assert.Contains($"\"{Required[0]}\"", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Answers_403_when_the_token_lacks_the_role_the_feature_requires()
+    {
+        if (CommandRoles.Length == 0) return;
+        var response = await Post($"/api/v1/transactional-system/{Guid.NewGuid()}/process_transactional_system", ("Authorization", Bearer("acme", roles: [])));
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 }

@@ -24,8 +24,14 @@
   <ItemGroup>
     <!-- The specification lives at the repository root; bind it into the test run. -->
     <ReqnrollFeatureFiles Include="../../features/**/*.feature" Link="Features/%(RecursiveDir)%(Filename)%(Extension)" />
-    <!-- Reqnroll writes the code-behind next to the linked feature (outside this folder): compile it here. -->
-    <Compile Include="../../features/**/*.feature.cs" Link="Features/%(RecursiveDir)%(Filename)%(Extension)" Visible="false" />
     <None Update="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- Reqnroll writes the code-behind next to the linked feature (outside this folder) during the build. A static
+       glob is evaluated before that, so the first build after ghk generate compiled no scenario (SIM_REST round 2):
+       the code-behind is added when the compiler runs. -->
+  <Target Name="GhkCompileFeatureCodeBehind" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Compile Include="../../features/**/*.feature.cs" Exclude="@(Compile)" Link="Features/%(RecursiveDir)%(Filename)%(Extension)" Visible="false" />
+    </ItemGroup>
+  </Target>
 </Project>
