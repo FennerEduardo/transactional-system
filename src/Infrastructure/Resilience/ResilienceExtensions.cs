@@ -13,6 +13,43 @@ using Polly.Timeout;
 
 namespace transactionalsystem.Infrastructure.Resilience
 {
+    /// <summary>Which requests a retry may repeat without a second side effect (a duplicated debit).</summary>
+    public static class RetrySafety
+    {
+        /// <summary>Set it on the ResilienceContext before executing the pipeline: context.Properties.Set(RetrySafety.RequestKey, request).</summary>
+        public static readonly ResiliencePropertyKey<HttpRequestMessage> RequestKey = new("ghk.http-request");
+
+        public static bool IsRetrySafe(HttpRequestMessage? request)
+        {
+            if (request is null) return false;
+            var method = request.Method;
+            if (method == HttpMethod.Get || method == HttpMethod.Head || method == HttpMethod.Options
+                || method == HttpMethod.Put || method == HttpMethod.Delete) return true;
+            return request.Headers.Contains("Idempotency-Key");
+        }
+
+        public static HttpRequestMessage? RequestOf(ResilienceContext context) =>
+            context.Properties.TryGetValue(RequestKey, out var request) ? request : Current.Value;
+
+        /** The request an HttpClient is sending, set by RetrySafetyHandler around its inner handlers (the resilience handler). */
+        public static readonly System.Threading.AsyncLocal<HttpRequestMessage?> Current = new();
+    }
+
+    /// <summary>
+    /// Register it before the resilience handler (outermost) so its retry predicate can see the request even when the
+    /// attempt failed with an exception and there is no response: http.AddHttpMessageHandler(() => new RetrySafetyHandler()).
+    /// </summary>
+    public sealed class RetrySafetyHandler : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, System.Threading.CancellationToken cancellationToken)
+        {
+            var previous = RetrySafety.Current.Value;
+            RetrySafety.Current.Value = request;
+            try { return await base.SendAsync(request, cancellationToken); }
+            finally { RetrySafety.Current.Value = previous; }
+        }
+    }
+
     public static class ResiliencePipelineExtensions
     {
         public static IServiceCollection AddCustomResiliencePipelines(this IServiceCollection services)
@@ -22,10 +59,12 @@ namespace transactionalsystem.Infrastructure.Resilience
                 var logger = context.ServiceProvider.GetRequiredService<ILogger<ResiliencePipelineBuilder>>();
 
                 builder
-                    // 1. Retry Pipeline con Exponential Backoff + Jitter
+                    // 1. Retry: exponential backoff + jitter, only for requests that are safe to repeat
                     .AddRetry(new RetryStrategyOptions
                     {
-                        ShouldHandle = new PredicateBuilder().Handle<HttpRequestException>().Handle<TimeoutRejectedException>(),
+                        ShouldHandle = args => ValueTask.FromResult(
+                            args.Outcome.Exception is HttpRequestException or TimeoutRejectedException
+                            && RetrySafety.IsRetrySafe(RetrySafety.RequestOf(args.Context))),
                         MaxRetryAttempts = 4,
                         Delay = TimeSpan.FromSeconds(2),
                         BackoffType = DelayBackoffType.Exponential,

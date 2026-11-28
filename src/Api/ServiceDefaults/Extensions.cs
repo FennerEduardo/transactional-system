@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
+using transactionalsystem.Infrastructure.Resilience;
 
 namespace transactionalsystem.ServiceDefaults;
 
@@ -19,7 +20,17 @@ public static class Extensions
         builder.Services.AddServiceDiscovery();
         builder.Services.ConfigureHttpClientDefaults(http =>
         {
-            http.AddStandardResilienceHandler();
+            // The standard handler retries every transient failure, POST included. Repeating a payment without an
+            // Idempotency-Key could debit twice, so its retry is limited to requests that are safe to repeat.
+            // RetrySafetyHandler goes first (outermost) so the predicate sees the request when an attempt threw.
+            http.AddHttpMessageHandler(() => new RetrySafetyHandler());
+            http.AddStandardResilienceHandler(options =>
+            {
+                var transient = options.Retry.ShouldHandle;
+                options.Retry.ShouldHandle = async args =>
+                    await transient(args)
+                    && RetrySafety.IsRetrySafe(args.Outcome.Result?.RequestMessage ?? RetrySafety.Current.Value);
+            });
             http.AddServiceDiscovery();
         });
 

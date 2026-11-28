@@ -29,12 +29,20 @@ public sealed class AggregateContract
     public OperationContract Get { get; init; } = new();
     /// <summary>Commands of a role aggregate and the role each one gives the user (AssignDocente → docente).</summary>
     public Dictionary<string, string> Grants { get; init; } = new();
+    /// <summary>BOLA (OWASP API1): the field that names the owner (@owner:field); null when the tenant owns the aggregate.</summary>
+    public string? Owner { get; init; }
 }
 
 /// <summary>Who calls: the roles and permissions of the validated token.</summary>
 public sealed record Caller(string? Subject, IReadOnlyList<string> Roles, IReadOnlyList<string> Permissions);
 
 public sealed class ForbiddenException(string message) : Exception(message);
+
+/// <summary>Another owner's aggregate (OWASP API1): 404, so its existence is not revealed.</summary>
+public sealed class NotFoundException(string message) : Exception(message);
+
+/// <summary>The owner a caller is limited to: Any (no limit), or Subject (null when the token has none).</summary>
+public readonly record struct OwnerScope(bool Any, string? Subject);
 
 /// <summary>A field that breaks a rule, as the 422 response lists it.</summary>
 public sealed record FieldError(string Field, string Rule, string Message);
@@ -45,7 +53,7 @@ public sealed record FieldError(string Field, string Rule, string Message);
 /// </summary>
 public static class Contracts
 {
-    private const string Json = "{\"TransactionalSystem\":{\"fields\":[],\"commands\":{\"process_transactional_system\":{\"fields\":[],\"roles\":[],\"permissions\":[],\"deletes\":false}},\"list\":{\"roles\":[],\"permissions\":[],\"public\":false},\"get\":{\"roles\":[],\"permissions\":[],\"public\":false},\"grants\":{}}}";
+    private const string Json = "{\"TransactionalSystem\":{\"fields\":[],\"commands\":{\"process_transactional_system\":{\"fields\":[],\"roles\":[],\"permissions\":[],\"deletes\":false}},\"list\":{\"roles\":[],\"permissions\":[],\"public\":false},\"get\":{\"roles\":[],\"permissions\":[],\"public\":false},\"grants\":{},\"owner\":null}}";
 
     public static readonly IReadOnlyDictionary<string, AggregateContract> All =
         JsonSerializer.Deserialize<Dictionary<string, AggregateContract>>(Json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
@@ -64,6 +72,18 @@ public static class Contracts
         if (op is null || caller is null) return;
         if (op.Roles.Length > 0 && !op.Roles.Any(caller.Roles.Contains)) throw new ForbiddenException($"{what} requires the role {string.Join(" or ", op.Roles)}");
         if (op.Permissions.Length > 0 && !op.Permissions.Any(caller.Permissions.Contains)) throw new ForbiddenException($"{what} requires the permission {string.Join(" or ", op.Permissions)}");
+    }
+
+    /// <summary>Roles that act on every aggregate of the tenant whoever owns it (GHK_OWNER_BYPASS_ROLES, e.g. "teller,backoffice").</summary>
+    public static string[] OwnerBypassRoles() =>
+        (Environment.GetEnvironmentVariable("GHK_OWNER_BYPASS_ROLES") ?? "").Split([' ', ','], StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>The owner a caller is limited to on a type with an owner; no limit without a caller, an owner or with a bypass role.</summary>
+    public static OwnerScope ScopeOf(string aggregateType, Caller? caller)
+    {
+        if (caller is null || !All.TryGetValue(aggregateType, out var a) || a.Owner is null) return new(true, null);
+        var bypass = OwnerBypassRoles();
+        return caller.Roles.Any(bypass.Contains) ? new(true, null) : new(false, caller.Subject);
     }
 
     public static JsonElement ToElement(object? value) => value is JsonElement e ? e : JsonSerializer.SerializeToElement(value);
@@ -113,6 +133,10 @@ public static class Contracts
                     case "max" when hasN && Size(v) > n: Fail(name, $"must be at most {param}"); break;
                     case "min" when hasN && Size(v) < n: Fail(name, $"must be at least {param}"); break;
                     case "enum" when !param.Split(',').Contains(Text(v)): Fail(name, $"must be one of {param}"); break;
+                    // Money (K-03): a decimal amount as text, never a float, with at most the decimals of its currency.
+                    case "money" when !(v.ValueKind == JsonValueKind.String && MoneyText.IsMatch(v.GetString()!) && Decimals(v.GetString()!) <= Money.ScaleOf(CurrencyOf(payload))):
+                        Fail(name, $"must be an amount as text with at most {Money.ScaleOf(CurrencyOf(payload))} decimals, e.g. \"1250.00\""); break;
+                    case "currency" when !(v.ValueKind == JsonValueKind.String && Regex.IsMatch(v.GetString()!, "^[A-Z]{3}$")): Fail(name, "must be an ISO 4217 currency code, e.g. \"COP\""); break;
                 }
             }
         }
@@ -124,5 +148,47 @@ public static class Contracts
     {
         var errors = FieldErrors(op, payload);
         if (errors.Count > 0) throw new DomainValidationException(string.Join("; ", errors.Select(e => e.Message))) { Errors = errors };
+    }
+
+    /// <summary>The rules of a field of an aggregate type, from the commands that write it (K-07: sensitive, mask:last4, mask:email).</summary>
+    public static IReadOnlyList<string> FieldRulesOf(string aggregateType, string field) =>
+        All.TryGetValue(aggregateType, out var a) ? a.Commands.Values.SelectMany(op => op.Fields).Where(f => f.Name == field).SelectMany(f => f.Rules).ToList() : [];
+
+    /// <summary>A field whose rules say sensitive: validated, never stored in the read model nor published in the event.</summary>
+    public static bool IsSensitive(string aggregateType, string field) => FieldRulesOf(aggregateType, field).Contains("sensitive");
+
+    /// <summary>What the reads return of the fields with mask:last4 ("************1234") or mask:email ("j***@example.com").</summary>
+    public static object? Masked(string aggregateType, string field, JsonElement value)
+    {
+        if (value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return value;
+        var rules = FieldRulesOf(aggregateType, field);
+        var s = value.ValueKind == JsonValueKind.String ? value.GetString()! : value.GetRawText();
+        if (s.Length == 0) return value;
+        if (rules.Contains("mask:last4")) return s.Length <= 4 ? new string('*', s.Length) : new string('*', s.Length - 4) + s[^4..];
+        if (rules.Contains("mask:email")) return s.IndexOf('@') is var at and > 0 ? s[0] + "***" + s[at..] : "***";
+        return value;
+    }
+
+    private static readonly Regex MoneyText = new(@"^-?\d{1,18}(\.\d+)?$");
+
+    private static int Decimals(string amount) => amount.IndexOf('.') is var dot and >= 0 ? amount.Length - dot - 1 : 0;
+
+    /// <summary>The currency of a payload's money fields: its currency field, else GHK_DEFAULT_CURRENCY.</summary>
+    private static string CurrencyOf(IReadOnlyDictionary<string, object?> payload)
+    {
+        foreach (var k in new[] { "currency", "moneda", "currency_code" })
+            if (payload.TryGetValue(k, out var raw) && ToElement(raw) is { ValueKind: JsonValueKind.String } e && e.GetString() is { Length: > 0 } s) return s.ToUpperInvariant();
+        return (Environment.GetEnvironmentVariable("GHK_DEFAULT_CURRENCY") ?? "").ToUpperInvariant();
+    }
+
+    /// <summary>The money fields with exactly the decimals of their currency ("1250.5" COP → "1250.50"), once they are valid.</summary>
+    public static void NormalizeMoney(OperationContract? op, IDictionary<string, object?> payload)
+    {
+        var scale = Money.ScaleOf(CurrencyOf((IReadOnlyDictionary<string, object?>)payload));
+        foreach (var f in op?.Fields ?? [])
+        {
+            if (!f.Rules.Contains("money") || !payload.TryGetValue(f.Name, out var raw) || ToElement(raw) is not { ValueKind: JsonValueKind.String } e || !MoneyText.IsMatch(e.GetString()!)) continue;
+            payload[f.Name] = decimal.Parse(e.GetString()!, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture).ToString("F" + scale, CultureInfo.InvariantCulture);
+        }
     }
 }

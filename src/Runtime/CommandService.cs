@@ -58,7 +58,39 @@ public sealed class CommandService
         _s = Schema.Name(schema);
     }
 
+    /// <summary>The RED metrics of the commands (K-11): meter "ghk.runtime", exported by AddServiceTelemetry.</summary>
+    public static readonly System.Diagnostics.Metrics.Meter Meter = new("ghk.runtime");
+    private static readonly System.Diagnostics.Metrics.Counter<long> Commands = Meter.CreateCounter<long>("ghk.commands", "{command}", "Commands handled, by aggregate type, command and outcome");
+    private static readonly System.Diagnostics.Metrics.Histogram<double> Duration = Meter.CreateHistogram<double>("ghk.command.duration", "s", "Time to handle a command");
+
+    /// <summary>
+    /// Runs a command and records ghk.commands (by aggregate.type, command and outcome: created, replayed, in_progress,
+    /// rejected, forbidden, not_found, error) and ghk.command.duration (seconds).
+    /// </summary>
     public async Task<Result> HandleAsync(Request req, CancellationToken ct = default)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var outcome = "error";
+        try
+        {
+            var result = await RunAsync(req, ct);
+            outcome = result.Status.Replace('-', '_');
+            return result;
+        }
+        catch (Exception e)
+        {
+            outcome = e switch { ForbiddenException => "forbidden", NotFoundException => "not_found", DomainValidationException => "rejected", _ => "error" };
+            throw;
+        }
+        finally
+        {
+            var tags = new TagList { { "aggregate.type", req.Type }, { "command", req.Command }, { "outcome", outcome } };
+            Commands.Add(1, tags);
+            Duration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds, tags);
+        }
+    }
+
+    private async Task<Result> RunAsync(Request req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.TenantId)) throw new DomainValidationException("TenantId is required");
         var op = Contracts.Command(req.Type, req.Command);
@@ -66,6 +98,7 @@ public sealed class CommandService
         // Fields starting with _ belong to the service (the identity's password hash): a command never writes them.
         var payload = (req.Payload ?? new Dictionary<string, object?>()).Where(kv => !kv.Key.StartsWith('_')).ToDictionary(kv => kv.Key, kv => kv.Value);
         Contracts.Validate(op, payload);
+        Contracts.NormalizeMoney(op, payload);
         req = req with { Payload = payload };
         using var activity = Telemetry.Source.StartActivity($"{req.Type}.{req.Command}", ActivityKind.Internal, Telemetry.ParentFrom(req.Traceparent));
         activity?.SetTag("tenant.id", req.TenantId);
@@ -108,7 +141,8 @@ public sealed class CommandService
         string? state = null;
         long version = 0;
         var dataJson = "{}";
-        await using (var load = new NpgsqlCommand($"SELECT state, version, data FROM {_s}.ghk_aggregates WHERE tenant_id = $1 AND aggregate_type = $2 AND id = $3 FOR UPDATE", conn)
+        string? ownerId = null;
+        await using (var load = new NpgsqlCommand($"SELECT state, version, data, owner_id FROM {_s}.ghk_aggregates WHERE tenant_id = $1 AND aggregate_type = $2 AND id = $3 FOR UPDATE", conn)
         { Parameters = { new() { Value = req.TenantId }, new() { Value = req.Type }, new() { Value = req.AggregateId } } })
         await using (var reader = await load.ExecuteReaderAsync(ct))
         {
@@ -117,18 +151,33 @@ public sealed class CommandService
                 state = reader.GetString(0);
                 version = reader.GetInt32(1);
                 dataJson = reader.GetString(2);
+                ownerId = reader.IsDBNull(3) ? null : reader.GetString(3);
             }
         }
+        // BOLA: another owner's aggregate does not exist for this caller (404, not 403: its existence is not revealed).
+        var scope = Contracts.ScopeOf(req.Type, req.Caller);
+        if (state is not null && !scope.Any && (scope.Subject is null || scope.Subject != ownerId)) throw new NotFoundException($"{req.Type} {req.AggregateId} was not found");
+        if (state is null && !scope.Any && scope.Subject is null) throw new ForbiddenException($"{req.Type} needs a token with a subject (sub) to own what it creates");
         // Secrets (a password, a reset token) are validated, never stored: not in the read model, not in the event.
-        var kept = (req.Payload ?? new Dictionary<string, object?>()).Where(kv => !Contracts.Secret.IsMatch(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
+        var kept = (req.Payload ?? new Dictionary<string, object?>()).Where(kv => !Contracts.Secret.IsMatch(kv.Key) && !Contracts.IsSensitive(req.Type, kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
         var applied = apply(req.AggregateId, state, version, req.Command, kept);
         // The read model: the fields the commands wrote, the last value of each.
         var data = ParseData(dataJson);
         foreach (var (k, v) in kept) data[k] = Contracts.ToElement(v);
+        // The owner is set once, when the aggregate is created: the caller, or the payload's owner field when a bypass
+        // role (a teller) creates it for a customer. Its field in the read model always names it.
+        var ownerField = Contracts.All.TryGetValue(req.Type, out var ownerOf) ? ownerOf.Owner : null;
+        var owner = ownerId;
+        if (state is null && ownerField is not null)
+        {
+            var given = kept.TryGetValue(ownerField, out var g) && g is not null ? Contracts.ToElement(g).ToString() : null;
+            owner = !scope.Any ? scope.Subject : !string.IsNullOrEmpty(given) ? given : req.Caller?.Subject;
+        }
+        if (ownerField is not null && owner is not null) data[ownerField] = Contracts.ToElement(owner);
 
-        await Exec(conn, $"INSERT INTO {_s}.ghk_aggregates (tenant_id, aggregate_type, id, state, version, data, deleted) VALUES ($1, $2, $3, $4, $5, $6, $7) " +
+        await Exec(conn, $"INSERT INTO {_s}.ghk_aggregates (tenant_id, aggregate_type, id, state, version, data, deleted, owner_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) " +
             "ON CONFLICT (tenant_id, aggregate_type, id) DO UPDATE SET state = EXCLUDED.state, version = EXCLUDED.version, data = EXCLUDED.data, deleted = EXCLUDED.deleted, updated_at = now()",
-            ct, req.TenantId, req.Type, req.AggregateId, applied.State, (int)applied.Version, JsonSerializer.Serialize(data), Contracts.Command(req.Type, req.Command)?.Deletes == true);
+            ct, req.TenantId, req.Type, req.AggregateId, applied.State, (int)applied.Version, JsonSerializer.Serialize(data), Contracts.Command(req.Type, req.Command)?.Deletes == true, owner);
         // A command of a role aggregate (AssignDocente) gives its role to the user it names, or to the caller.
         if (Contracts.All.TryGetValue(req.Type, out var grantsOf) && grantsOf.Grants.TryGetValue(req.Command, out var role))
         {
@@ -169,9 +218,9 @@ public sealed class CommandService
     }
 
     /// <summary>An aggregate as the reads return it: the fields its commands wrote (none starting with _), id, state and version.</summary>
-    private static Dictionary<string, object?> Item(string id, string state, int version, string data)
+    private static Dictionary<string, object?> Item(string type, string id, string state, int version, string data)
     {
-        var item = ParseData(data).Where(kv => !kv.Key.StartsWith('_')).ToDictionary(kv => kv.Key, kv => (object?)kv.Value);
+        var item = ParseData(data).Where(kv => !kv.Key.StartsWith('_')).ToDictionary(kv => kv.Key, kv => Contracts.Masked(type, kv.Key, kv.Value));
         item["id"] = id;
         item["state"] = state;
         item["version"] = version;
@@ -189,6 +238,14 @@ public sealed class CommandService
         var n = Math.Clamp(size, 1, 200);
         var where = new List<string> { "tenant_id = $1", "aggregate_type = $2", "NOT deleted" };
         var args = new List<object> { tenantId, aggregateType };
+        // BOLA: a caller limited to its own aggregates lists only those.
+        var scope = Contracts.ScopeOf(aggregateType, caller);
+        if (!scope.Any && scope.Subject is null) return new ListResult([], p, n, 0);
+        if (!scope.Any)
+        {
+            args.Add(scope.Subject!);
+            where.Add($"owner_id = ${args.Count}");
+        }
         foreach (var (k, v) in filters ?? new Dictionary<string, string>())
         {
             if (!FieldName.IsMatch(k) || k.StartsWith('_')) continue;
@@ -209,7 +266,7 @@ public sealed class CommandService
         {
             foreach (var a in args) select.Parameters.Add(new NpgsqlParameter { Value = a });
             await using var reader = await select.ExecuteReaderAsync();
-            while (await reader.ReadAsync()) items.Add(Item(reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetString(3)));
+            while (await reader.ReadAsync()) items.Add(Item(aggregateType, reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetString(3)));
         }
         return new ListResult(items, p, n, total);
     }
@@ -218,12 +275,16 @@ public sealed class CommandService
     public async Task<Dictionary<string, object?>?> GetAsync(string tenantId, string aggregateType, string aggregateId, Caller? caller = null)
     {
         if (caller is not null && Contracts.All.TryGetValue(aggregateType, out var contract)) Contracts.Authorize(contract.Get, caller, $"{aggregateType}.get");
-        await using var cmd = _db.CreateCommand($"SELECT id, state, version, data FROM {_s}.ghk_aggregates WHERE tenant_id = $1 AND aggregate_type = $2 AND id = $3 AND NOT deleted");
+        // BOLA: another owner's aggregate is not found.
+        var scope = Contracts.ScopeOf(aggregateType, caller);
+        if (!scope.Any && scope.Subject is null) return null;
+        await using var cmd = _db.CreateCommand($"SELECT id, state, version, data FROM {_s}.ghk_aggregates WHERE tenant_id = $1 AND aggregate_type = $2 AND id = $3 AND NOT deleted" + (scope.Any ? "" : " AND owner_id = $4"));
         cmd.Parameters.Add(new() { Value = tenantId });
         cmd.Parameters.Add(new() { Value = aggregateType });
         cmd.Parameters.Add(new() { Value = aggregateId });
+        if (!scope.Any) cmd.Parameters.Add(new() { Value = scope.Subject! });
         await using var reader = await cmd.ExecuteReaderAsync();
-        return await reader.ReadAsync() ? Item(reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetString(3)) : null;
+        return await reader.ReadAsync() ? Item(aggregateType, reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetString(3)) : null;
     }
 
     internal static async Task<int> Exec(NpgsqlConnection conn, string sql, CancellationToken ct, params object?[] args)

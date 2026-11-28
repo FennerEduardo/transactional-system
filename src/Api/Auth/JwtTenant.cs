@@ -12,7 +12,7 @@ public static class JwtTenant
 {
     public const string TenantClaim = "tenant_id";
 
-    private static byte[] FromBase64Url(string s)
+    internal static byte[] FromBase64Url(string s)
     {
         var padded = s.Replace('-', '+').Replace('_', '/');
         return Convert.FromBase64String(padded.PadRight(padded.Length + (4 - padded.Length % 4) % 4, '='));

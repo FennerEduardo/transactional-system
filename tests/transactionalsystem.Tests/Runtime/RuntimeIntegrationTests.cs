@@ -145,11 +145,10 @@ public sealed class RuntimeIntegrationTests : IAsyncLifetime
         var item = await service.GetAsync("t1", "TransactionalSystem", "read-1");
         Assert.NotNull(item);
         Assert.Equal("read-1", item!["id"]);
-        foreach (var (k, v) in Payload)
-        {
-            if (Contracts.Secret.IsMatch(k)) Assert.False(item.ContainsKey(k));
-            else if (k is not ("id" or "state" or "version")) Assert.Equal(System.Text.Json.JsonSerializer.Serialize(v), System.Text.Json.JsonSerializer.Serialize(item[k]));
-        }
+        // What the reads return: no secret nor sensitive field, the masked ones masked (K-07).
+        var visible = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, System.Text.Json.JsonElement>>("{}")!;
+        foreach (var (k, v) in visible) Assert.Equal(v.GetRawText(), System.Text.Json.JsonSerializer.Serialize(item[k]));
+        foreach (var k in Payload.Keys) if (!visible.ContainsKey(k) && k is not ("id" or "state" or "version")) Assert.False(item.ContainsKey(k), k);
         Assert.Contains((await service.ListAsync("t1", "TransactionalSystem")).Items, i => (string)i["id"]! == "read-1");
         Assert.Equal(0, (await service.ListAsync("t2", "TransactionalSystem")).Total);
         Assert.Null(await service.GetAsync("t2", "TransactionalSystem", "read-1"));
@@ -162,7 +161,7 @@ public sealed class RuntimeIntegrationTests : IAsyncLifetime
         if (Roles.Length > 0)
         {
             await Assert.ThrowsAsync<ForbiddenException>(() => service.HandleAsync(new("t1", "read-3", Command, Payload, Caller: new Caller(null, [], []))));
-            await service.HandleAsync(new("t1", "read-3", Command, Payload, Caller: new Caller(null, [Roles[0]], [])));
+            await service.HandleAsync(new("t1", "read-3", Command, Payload, Caller: new Caller("u1", [Roles[0]], [])));
         }
     }
 
@@ -217,6 +216,29 @@ public sealed class RuntimeIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Records_the_RED_metrics_of_the_commands()
+    {
+        var outcomes = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var durations = 0;
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, l) => { if (instrument.Meter.Name == "ghk.runtime") l.EnableMeasurementEvents(instrument); };
+        listener.SetMeasurementEventCallback<long>((instrument, _, tags, _) =>
+        {
+            if (instrument.Name != "ghk.commands") return;
+            var tenantTags = tags.ToArray();
+            if (tenantTags.FirstOrDefault(t => t.Key == "outcome").Value is string o) outcomes.Add(o);
+        });
+        listener.SetMeasurementEventCallback<double>((instrument, _, _, _) => { if (instrument.Name == "ghk.command.duration" && instrument.Unit == "s") Interlocked.Increment(ref durations); });
+        listener.Start();
+        var service = new CommandService(_db, _schema);
+        await service.HandleAsync(new("metrics", $"m-{Guid.NewGuid()}", Command, Payload));
+        await Assert.ThrowsAnyAsync<Exception>(() => service.HandleAsync(new("metrics", $"m-{Guid.NewGuid()}", "no_such_command")));
+        Assert.Contains("created", outcomes);
+        Assert.Contains("rejected", outcomes);
+        Assert.True(durations >= 2);
+    }
+
+    [Fact]
     public async Task IT7_TraceContextPropagation()
     {
         var exported = new List<Activity>();
@@ -233,9 +255,11 @@ public sealed class RuntimeIntegrationTests : IAsyncLifetime
         Assert.Equal(1, received);
         provider!.ForceFlush();
 
-        var command = exported.Single(a => a.Kind == ActivityKind.Internal);
-        var producer = exported.Single(a => a.Kind == ActivityKind.Producer);
-        var consumer = exported.Single(a => a.Kind == ActivityKind.Consumer);
+        // Only this test's trace: the HTTP tests run in parallel and their commands report to the same source.
+        var mine = exported.Where(a => a.TraceId.ToHexString() == "4bf92f3577b34da6a3ce929d0e0e4736").ToList();
+        var command = mine.Single(a => a.Kind == ActivityKind.Internal);
+        var producer = mine.Single(a => a.Kind == ActivityKind.Producer);
+        var consumer = mine.Single(a => a.Kind == ActivityKind.Consumer);
         Assert.Equal("4bf92f3577b34da6a3ce929d0e0e4736", command.TraceId.ToHexString());
         Assert.Equal("00f067aa0ba902b7", command.ParentSpanId.ToHexString());
         Assert.Equal("4bf92f3577b34da6a3ce929d0e0e4736", producer.TraceId.ToHexString());

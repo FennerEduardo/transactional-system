@@ -40,8 +40,9 @@ public sealed class TransactionalSystemHttpTests : IAsyncLifetime
     private static readonly Dictionary<string, object?> Payload = new();
     private static readonly Dictionary<string, object?> Visible = new();
 
-    private static string Bearer(string? tenant, string secret = Secret, string[]? roles = null) =>
-        "Bearer " + JwtTenant.Sign(tenant is null ? new Dictionary<string, object> { ["sub"] = "u1" } : new Dictionary<string, object> { [JwtTenant.TenantClaim] = tenant, ["roles"] = roles ?? Roles }, secret);
+    // A subject too: the features with @owner give what a caller creates to its sub.
+    private static string Bearer(string? tenant, string secret = Secret, string[]? roles = null, string sub = "it-user") =>
+        "Bearer " + JwtTenant.Sign(tenant is null ? new Dictionary<string, object> { ["sub"] = "u1" } : new Dictionary<string, object> { [JwtTenant.TenantClaim] = tenant, ["roles"] = roles ?? Roles, ["sub"] = sub }, secret);
 
     private Task<HttpResponseMessage> Post(string path, params (string Name, string Value)[] headers) => PostBody(path, Payload, headers);
 
@@ -126,4 +127,6 @@ public sealed class TransactionalSystemHttpTests : IAsyncLifetime
         var response = await Post($"/api/v1/transactional-system/{Guid.NewGuid()}/process_transactional_system", ("Authorization", Bearer("acme", roles: [])));
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
+
+
 }

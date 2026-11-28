@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry;
 using OpenTelemetry.Context.Propagation;
 using OpenTelemetry.Exporter;
+using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
@@ -28,6 +29,17 @@ public static class OpenTelemetryExtensions
                 {
                     options.Protocol = OtlpExportProtocol.HttpProtobuf;
                     options.Endpoint = new Uri(endpoint.TrimEnd('/') + "/v1/traces");
+                }))
+            // The RED metrics of the commands (meter ghk.runtime: ghk.commands, ghk.command.duration) and of ASP.NET Core.
+            .WithMetrics(metrics => metrics
+                .AddMeter("ghk.runtime")
+                // Buckets in seconds for the command duration (the SDK default ones suit milliseconds).
+                .AddView("ghk.command.duration", new ExplicitBucketHistogramConfiguration { Boundaries = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10] })
+                .AddAspNetCoreInstrumentation()
+                .AddOtlpExporter(options =>
+                {
+                    options.Protocol = OtlpExportProtocol.HttpProtobuf;
+                    options.Endpoint = new Uri(endpoint.TrimEnd('/') + "/v1/metrics");
                 }));
         return services;
     }
