@@ -1,11 +1,11 @@
 {
   "version": "2",
-  "cliVersion": "3.6.0",
+  "cliVersion": "3.7.0",
   "features": {
     "features/transactional-system.feature": {
       "checksum": "a5b7ba91b09662e3587bb3cb083d37b7387f7c4f155eae39254605b578199355",
       "contracts": {
-        "contracts/transactional-system/ADR-TransactionalSystem.md": "003d4a15872836f8759daba87f88c8f12a52566bc1097b3b4c9d3c3845250acb",
+        "contracts/transactional-system/ADR-TransactionalSystem.md": "4659660b8de94b6cd9effba0b397b9ed5b84bf7cf263b9af2f4341d37368287d",
         "contracts/transactional-system/openapi.json": "08ea09739cd4e530bff82ff773fd7c345e41fe4ee63e27195f078512422bc845",
         "openapi.json": "964553a8f17c45fea1a99ec589a242de8c61500692a6956ee0798e9ad6de4cb6",
         "contracts/transactional-system/asyncapi.json": "5717dfff015b7d1283d595bfc37febd4714ac21ac2c335c74889b4ce8ddc12dc",
@@ -32,9 +32,9 @@
     {
       "filePath": "ADR-001-architecture-decisions.md",
       "type": "other",
-      "checksum": "003d4a15872836f8759daba87f88c8f12a52566bc1097b3b4c9d3c3845250acb",
+      "checksum": "4659660b8de94b6cd9effba0b397b9ed5b84bf7cf263b9af2f4341d37368287d",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-12-01T23:28:07.125Z"
     },
     {
       "filePath": "asyncapi.json",
@@ -46,9 +46,9 @@
     {
       "filePath": "contracts/transactional-system/ADR-TransactionalSystem.md",
       "type": "other",
-      "checksum": "003d4a15872836f8759daba87f88c8f12a52566bc1097b3b4c9d3c3845250acb",
+      "checksum": "4659660b8de94b6cd9effba0b397b9ed5b84bf7cf263b9af2f4341d37368287d",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-12-01T23:28:07.125Z"
     },
     {
       "filePath": "contracts/transactional-system/asyncapi.json",
@@ -67,16 +67,16 @@
     {
       "filePath": "docker-compose.yml",
       "type": "config",
-      "checksum": "37e08cce44ed9043528b2ddf1ead84f17409d7f57aea485f268ad18c8f165168",
+      "checksum": "5a47c9a848b21705ed233d150d6f81f92289a6bb3f3fea684e72ad086de072ac",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-12-01T23:28:07.125Z"
     },
     {
       "filePath": "Dockerfile",
       "type": "test",
-      "checksum": "fdf8ea54edee61ab1c4ef9adf50e8cbf1be6249d040cfb8fbbe84ac0732bbcfb",
+      "checksum": "01ed747deff7efd3837ea52fda8bde85e296a6d01464ae50c46267715b627efe",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-12-01T23:28:07.125Z"
     },
     {
       "filePath": "fixtures.ts",
@@ -179,9 +179,9 @@
     {
       "filePath": "src/Api/Problems.cs",
       "type": "test",
-      "checksum": "19cbe9ba9491ebf0555a2c100ecb73366664ed85a3f22d41001da7ee89bbc845",
+      "checksum": "2add9b3082d214c43ddee80d89b3ad121af82b6aec736e9c66c5a20471a107e8",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-11-28T09:46:53.300Z"
+      "generatedAt": "2026-12-01T23:28:07.125Z"
     },
     {
       "filePath": "src/Api/Program.cs",
@@ -382,16 +382,16 @@
     {
       "filePath": "tests/transactionalsystem.Tests/transactionalsystem.Tests.csproj",
       "type": "test",
-      "checksum": "2b7996e6071014715e90e349eb0d181e546797863f2d99fed5fffba66f1ec7f9",
+      "checksum": "8b0f8cc92843422b87538c3586ce6b181d6f7bdce7d32f29a222a6353598c34b",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-11-26T12:41:55.947Z"
+      "generatedAt": "2026-12-01T23:28:07.125Z"
     },
     {
       "filePath": "transactional-system.csproj",
       "type": "config",
-      "checksum": "2d77dcec499767d7229b9b9ecaae3467a8b57dd7eb340fc29cd2deafc38abc07",
+      "checksum": "5fe073bd2e59c9c57193b84b136647496b9590737feac53ae944947718f5c761",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-11-26T12:41:55.947Z"
+      "generatedAt": "2026-12-01T23:28:07.125Z"
     },
     {
       "filePath": "transactionalsystem.contract.cs",
