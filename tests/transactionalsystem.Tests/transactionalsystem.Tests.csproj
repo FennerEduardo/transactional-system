@@ -27,11 +27,13 @@
     <None Update="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Reqnroll writes the code-behind next to the linked feature (outside this folder) during the build. A static
-       glob is evaluated before that, so the first build after ghk generate compiled no scenario (SIM_REST round 2):
+       glob is evaluated before that, so the first build after ghk generate compiled no scenario (large monolith round 2):
        the code-behind is added when the compiler runs. -->
   <Target Name="GhkCompileFeatureCodeBehind" BeforeTargets="CoreCompile">
     <ItemGroup>
-      <Compile Include="../../features/**/*.feature.cs" Exclude="@(Compile)" Link="Features/%(RecursiveDir)%(Filename)%(Extension)" Visible="false" />
+      <_GhkExistingFullPaths Include="@(Compile->'%(FullPath)')" />
+      <_GhkCandidateCodeBehind Include="../../features/**/*.feature.cs" />
+      <Compile Include="@(_GhkCandidateCodeBehind->'%(FullPath)')" Exclude="@(_GhkExistingFullPaths)" Link="Features/%(RecursiveDir)%(Filename)%(Extension)" Visible="false" />
     </ItemGroup>
   </Target>
 </Project>

@@ -6,11 +6,11 @@
       "checksum": "a5b7ba91b09662e3587bb3cb083d37b7387f7c4f155eae39254605b578199355",
       "contracts": {
         "contracts/transactional-system/ADR-TransactionalSystem.md": "4659660b8de94b6cd9effba0b397b9ed5b84bf7cf263b9af2f4341d37368287d",
-        "contracts/transactional-system/openapi.json": "08ea09739cd4e530bff82ff773fd7c345e41fe4ee63e27195f078512422bc845",
-        "openapi.json": "964553a8f17c45fea1a99ec589a242de8c61500692a6956ee0798e9ad6de4cb6",
+        "contracts/transactional-system/openapi.json": "7b3b0252f4e2620ac582ef867a12ab61c097e6bfbae85d121f2bf7a982167956",
+        "openapi.json": "0836f5ebd2a0a92228843bd9d83c2a6de41e3bf58b5b8f1efaf0189b0d8fb719",
         "contracts/transactional-system/asyncapi.json": "5717dfff015b7d1283d595bfc37febd4714ac21ac2c335c74889b4ce8ddc12dc",
         "asyncapi.json": "40923e6dedd4a9bdd30e9ed3553a8a946671afac767798c2bb5e459cc23d154d",
-        "transactionalsystem.contract.cs": "36aa4619cab5737f90f02c11bed03408e290a9d2ca691f8e39a9e856f23c821d"
+        "src/Contracts/TransactionalSystemContract.cs": "d62d4b8da6c3d7ed7e9b83355d2a462ea52264b2ab680c5c08f61b9c49e436ae"
       }
     }
   },
@@ -37,6 +37,13 @@
       "generatedAt": "2026-12-01T23:28:07.125Z"
     },
     {
+      "filePath": "AppHost/Program.cs",
+      "type": "test",
+      "checksum": "de18050a26a21c03e5d9b40beec65cb09d0f408b8a30733d81ef9bc6c28d5e58",
+      "feature": "features/transactional-system.feature",
+      "generatedAt": "2026-12-08T06:46:58.766Z"
+    },
+    {
       "filePath": "asyncapi.json",
       "type": "contract",
       "checksum": "40923e6dedd4a9bdd30e9ed3553a8a946671afac767798c2bb5e459cc23d154d",
@@ -60,9 +67,9 @@
     {
       "filePath": "contracts/transactional-system/openapi.json",
       "type": "openapi",
-      "checksum": "08ea09739cd4e530bff82ff773fd7c345e41fe4ee63e27195f078512422bc845",
+      "checksum": "7b3b0252f4e2620ac582ef867a12ab61c097e6bfbae85d121f2bf7a982167956",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-11-28T09:46:53.300Z"
+      "generatedAt": "2026-12-08T06:46:58.766Z"
     },
     {
       "filePath": "docker-compose.yml",
@@ -130,9 +137,9 @@
     {
       "filePath": "openapi.json",
       "type": "openapi",
-      "checksum": "964553a8f17c45fea1a99ec589a242de8c61500692a6956ee0798e9ad6de4cb6",
+      "checksum": "0836f5ebd2a0a92228843bd9d83c2a6de41e3bf58b5b8f1efaf0189b0d8fb719",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-11-28T09:46:53.300Z"
+      "generatedAt": "2026-12-08T06:46:58.766Z"
     },
     {
       "filePath": "prompts/backend-agent.md",
@@ -210,6 +217,13 @@
       "checksum": "c26d1efc5191ce199011cda87d64be24f70781605443b17732d10a9517dd6679",
       "feature": "features/transactional-system.feature",
       "generatedAt": "2026-10-25T04:55:37.929Z"
+    },
+    {
+      "filePath": "src/Contracts/TransactionalSystemContract.cs",
+      "type": "contract",
+      "checksum": "d62d4b8da6c3d7ed7e9b83355d2a462ea52264b2ab680c5c08f61b9c49e436ae",
+      "feature": "features/transactional-system.feature",
+      "generatedAt": "2026-12-08T06:46:58.766Z"
     },
     {
       "filePath": "src/Domain/Kernel/DomainValidationException.cs",
@@ -382,16 +396,16 @@
     {
       "filePath": "tests/transactionalsystem.Tests/transactionalsystem.Tests.csproj",
       "type": "test",
-      "checksum": "8b0f8cc92843422b87538c3586ce6b181d6f7bdce7d32f29a222a6353598c34b",
+      "checksum": "eb4a641b2406c435823e1e9072aea292d071e8041ff0e38d1b33027610e0cff9",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-12-01T23:28:07.125Z"
+      "generatedAt": "2026-12-08T06:46:58.766Z"
     },
     {
       "filePath": "transactional-system.csproj",
       "type": "config",
-      "checksum": "5fe073bd2e59c9c57193b84b136647496b9590737feac53ae944947718f5c761",
+      "checksum": "8d0d00b22e90e37a6233c16c1feb49f4e7cb63f99164cec4c3c362c78b68bc17",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-12-01T23:28:07.125Z"
+      "generatedAt": "2026-12-08T06:46:58.766Z"
     },
     {
       "filePath": "transactionalsystem.contract.cs",
@@ -403,9 +417,9 @@
     {
       "filePath": "validate.sh",
       "type": "config",
-      "checksum": "c80ad713438a9e005581a604f2fff6a8ee494e354f9b520dccb720d8485e03df",
+      "checksum": "df74fd55f45e69b4a1174516715e58701bf34724dec57267b3641844f5d81423",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-12-08T06:46:58.766Z"
     }
   ],
   "executions": []

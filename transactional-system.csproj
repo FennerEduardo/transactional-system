@@ -20,7 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The .NET Aspire AppHost is its own project (Aspire SDK); keep it out of this compilation unit. -->
-    <Compile Remove="src/Api/AppHost/**" />
+    <Compile Remove="AppHost/**;src/Api/AppHost/**" />
     <!-- Tests are their own project (tests/*.Tests) referencing this one. -->
     <Compile Remove="tests/**" />
     <!-- Reqnroll writes feature code-behind next to the .feature files; it belongs to the test project. -->
