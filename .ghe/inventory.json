@@ -408,13 +408,6 @@
       "generatedAt": "2026-12-08T06:46:58.766Z"
     },
     {
-      "filePath": "transactionalsystem.contract.cs",
-      "type": "contract",
-      "checksum": "36aa4619cab5737f90f02c11bed03408e290a9d2ca691f8e39a9e856f23c821d",
-      "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
-    },
-    {
       "filePath": "validate.sh",
       "type": "config",
       "checksum": "df74fd55f45e69b4a1174516715e58701bf34724dec57267b3641844f5d81423",
