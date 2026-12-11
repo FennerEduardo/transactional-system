@@ -247,13 +247,6 @@
       "generatedAt": "2026-11-28T09:46:53.300Z"
     },
     {
-      "filePath": "src/Runtime/Accounts.cs",
-      "type": "test",
-      "checksum": "8556c75c21d552bd1da3d6df4039ab75b1711416a43616a53d84b0efd73416c2",
-      "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-11-26T12:41:55.947Z"
-    },
-    {
       "filePath": "src/Runtime/Brokers.cs",
       "type": "test",
       "checksum": "0a37783994014cbb26ad31a6c63b8e061ee3e5c7d9365266cf4ddd97574e7040",
