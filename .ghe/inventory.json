@@ -1,6 +1,6 @@
 {
   "version": "2",
-  "cliVersion": "3.7.0",
+  "cliVersion": "3.8.0",
   "features": {
     "features/transactional-system.feature": {
       "checksum": "a5b7ba91b09662e3587bb3cb083d37b7387f7c4f155eae39254605b578199355",
@@ -74,9 +74,9 @@
     {
       "filePath": "docker-compose.yml",
       "type": "config",
-      "checksum": "5a47c9a848b21705ed233d150d6f81f92289a6bb3f3fea684e72ad086de072ac",
+      "checksum": "76b8416e3d672a9cc6e074521f9c0a4fa245e6025ef775089656cce8623d4e93",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-12-01T23:28:07.125Z"
+      "generatedAt": "2026-12-11T01:42:02.296Z"
     },
     {
       "filePath": "Dockerfile",
@@ -142,32 +142,18 @@
       "generatedAt": "2026-12-08T06:46:58.766Z"
     },
     {
-      "filePath": "prompts/backend-agent.md",
+      "filePath": "prompts/transactional-system/brief.md",
       "type": "prompt",
-      "checksum": "0659a3202a91dc1a29cdee067d5f8510164854a824d95e285d2db255170e2f1c",
+      "checksum": "dddfe482754975cc72b410d5cf6d9dc03507c35bd2f30d8e1565631bcf623cfc",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
-    },
-    {
-      "filePath": "prompts/domain-agent.md",
-      "type": "prompt",
-      "checksum": "7af94edb2f4fdbeebeec16dea49cda6fe56ab642b77949213e85126f05483fe9",
-      "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
-    },
-    {
-      "filePath": "prompts/qa-agent.md",
-      "type": "prompt",
-      "checksum": "984db8a50175640f4d0bd0f3cab61a5871269b9c2798b13d35d4db0df71218f7",
-      "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-12-11T01:42:02.296Z"
     },
     {
       "filePath": "seed.sql",
       "type": "fixture",
-      "checksum": "6d147448df0dfb1a07cb0cbe5464cf7d798616570479821824b3fb86461f79f6",
+      "checksum": "d32dc05792590e67ff2ebb04732405a7e7506e0632f9aa37a6f57e003ffb5034",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-12-11T01:42:02.296Z"
     },
     {
       "filePath": "src/Api/AppHost/Program.cs",
@@ -277,9 +263,9 @@
     {
       "filePath": "src/Runtime/CommandService.cs",
       "type": "test",
-      "checksum": "ba238acd1bc41ffeadaf5281065d9a43fbe8146454300a349b1f52b9bb5bf023",
+      "checksum": "d5fc1d0e0e0ca22abae00d1efc34c6a78a28dc04621d8bdf6ff28480d1a43bb1",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-11-28T09:46:53.300Z"
+      "generatedAt": "2026-12-11T01:42:02.296Z"
     },
     {
       "filePath": "src/Runtime/Connections.cs",
@@ -347,9 +333,9 @@
     {
       "filePath": "tests/transactionalsystem.Tests/Api/TransactionalSystemHttpTests.cs",
       "type": "test",
-      "checksum": "eaa316a83b87b5c14f10e270627ee08282526d80a9a7c0e3afba0bf27a54a9db",
+      "checksum": "15d4607b9c6db65f0a3bda860e6f77b49357c18f3173d0fc08d1830c29be754c",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-11-28T09:46:53.300Z"
+      "generatedAt": "2026-12-11T01:42:02.296Z"
     },
     {
       "filePath": "tests/transactionalsystem.Tests/Domain/TransactionalSystemAggregateTests.cs",
@@ -382,9 +368,9 @@
     {
       "filePath": "tests/transactionalsystem.Tests/Runtime/RuntimeIntegrationTests.cs",
       "type": "test",
-      "checksum": "5a3aaaaac4fa3644c302f23b8e6049548cc69efe66812fd230328a4a218a7de3",
+      "checksum": "695b7e7804f2e8a0be4df6a27c354958eef9fe929ccf38af334c6911a5c17c1f",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-11-28T09:46:53.300Z"
+      "generatedAt": "2026-12-11T01:42:02.296Z"
     },
     {
       "filePath": "tests/transactionalsystem.Tests/Steps/TransactionalSystemStepDefinitions.cs",
@@ -403,9 +389,9 @@
     {
       "filePath": "transactional-system.csproj",
       "type": "config",
-      "checksum": "8d0d00b22e90e37a6233c16c1feb49f4e7cb63f99164cec4c3c362c78b68bc17",
+      "checksum": "671ee5f9b56b450324325dcce634adf25a74d569b3108338410dbe63278fb8d2",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-12-08T06:46:58.766Z"
+      "generatedAt": "2026-12-11T01:42:02.296Z"
     },
     {
       "filePath": "validate.sh",

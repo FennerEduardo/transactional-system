@@ -88,10 +88,10 @@ public sealed class TransactionalSystemHttpTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Maps_domain_validation_errors_to_422()
+    public async Task Answers_404_to_an_unknown_command()
     {
         var response = await Post($"/api/v1/transactional-system/{Guid.NewGuid()}/no_such_command", ("Authorization", Bearer("acme")));
-        Assert.Equal((HttpStatusCode)422, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]

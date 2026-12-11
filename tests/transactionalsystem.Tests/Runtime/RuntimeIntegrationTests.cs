@@ -98,7 +98,7 @@ public sealed class RuntimeIntegrationTests : IAsyncLifetime
         Assert.Equal(1, (await service.LoadAsync("t1", "agg-1"))!.Version);
         Assert.Equal(1, await Count("ghk_outbox", "aggregate_id = $1", "agg-1"));
 
-        var failure = await Assert.ThrowsAsync<DomainValidationException>(() => service.HandleAsync(new("t1", "agg-2", "no_such_command", IdempotencyKey: "k-fail")));
+        var failure = await Assert.ThrowsAsync<NotFoundException>(() => service.HandleAsync(new("t1", "agg-2", "no_such_command", IdempotencyKey: "k-fail")));
         Assert.Contains("Unknown command", failure.Message);
         Assert.Null(await service.LoadAsync("t1", "agg-2"));
         Assert.Equal(0, await Count("ghk_outbox", "aggregate_id = $1", "agg-2"));
@@ -234,7 +234,7 @@ public sealed class RuntimeIntegrationTests : IAsyncLifetime
         await service.HandleAsync(new("metrics", $"m-{Guid.NewGuid()}", Command, Payload));
         await Assert.ThrowsAnyAsync<Exception>(() => service.HandleAsync(new("metrics", $"m-{Guid.NewGuid()}", "no_such_command")));
         Assert.Contains("created", outcomes);
-        Assert.Contains("rejected", outcomes);
+        Assert.Contains("not_found", outcomes);
         Assert.True(durations >= 2);
     }
 

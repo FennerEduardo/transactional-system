@@ -27,7 +27,7 @@ public sealed class CommandService
             TransactionalSystemDomainEvent @event = command switch
             {
                 "process_transactional_system" => aggregate.ProcessTransactionalSystem(cmd),
-                _ => throw new DomainValidationException($"Unknown command {command}")
+                _ => throw new NotFoundException($"Unknown command {command}")
             };
             return new Applied(aggregate.State, aggregate.Version, @event.Type, @event.Version, @event);
         },
@@ -67,13 +67,16 @@ public sealed class CommandService
     /// Runs a command and records ghk.commands (by aggregate.type, command and outcome: created, replayed, in_progress,
     /// rejected, forbidden, not_found, error) and ghk.command.duration (seconds).
     /// </summary>
+    /// <summary>3.8.0 S-07: an Idempotency-Key replays only the same command on the same aggregate.</summary>
+    private static Request Scoped(Request r) => r.IdempotencyKey is { Length: > 0 } k ? r with { IdempotencyKey = $"{r.Type}|{r.AggregateId}|{r.Command}|{k}" } : r;
+
     public async Task<Result> HandleAsync(Request req, CancellationToken ct = default)
     {
         var started = Stopwatch.GetTimestamp();
         var outcome = "error";
         try
         {
-            var result = await RunAsync(req, ct);
+            var result = await RunAsync(Scoped(req), ct);
             outcome = result.Status.Replace('-', '_');
             return result;
         }
