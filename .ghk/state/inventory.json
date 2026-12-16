@@ -1,4 +1,5 @@
 {
+  "$schema": "https://unpkg.com/gherkin-ai@3.8/schemas/state/inventory.schema.json",
   "version": "2",
   "cliVersion": "3.8.0",
   "features": {
@@ -18,9 +19,9 @@
     {
       "filePath": ".dockerignore",
       "type": "test",
-      "checksum": "81525389c36dc1fd779b3b4b16a2a874239910c8585e3fc7207d34ff32dc40ff",
+      "checksum": "1f5bb4da235d0f93669dddf6f5e411eef4adc31a4872e37562f7d4a1f1b9d264",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-12-16T03:43:30.039Z"
     },
     {
       "filePath": ".env.example",
@@ -144,9 +145,9 @@
     {
       "filePath": "prompts/transactional-system/brief.md",
       "type": "prompt",
-      "checksum": "dddfe482754975cc72b410d5cf6d9dc03507c35bd2f30d8e1565631bcf623cfc",
+      "checksum": "bec4e97ccf05fe465d99d00cb15fbceac281d483ef61d799a00b03a286c72015",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-12-11T01:42:02.296Z"
+      "generatedAt": "2026-12-16T03:43:30.039Z"
     },
     {
       "filePath": "seed.sql",
@@ -366,11 +367,18 @@
       "generatedAt": "2026-12-11T01:42:02.296Z"
     },
     {
+      "filePath": "tests/transactionalsystem.Tests/Steps/GhkApi.cs",
+      "type": "test",
+      "checksum": "1d568ed08b066a5582e0fcd15ffd1d516a333c4a94cd12db364a7b8c613f8314",
+      "feature": "features/transactional-system.feature",
+      "generatedAt": "2026-12-16T03:43:30.039Z"
+    },
+    {
       "filePath": "tests/transactionalsystem.Tests/Steps/TransactionalSystemStepDefinitions.cs",
       "type": "test",
-      "checksum": "740650fe62816e6069c43c1a3c86ba260168ea79552fc7e4c956d2014dbc252c",
+      "checksum": "5f562e66ee5690cffde86b768639799ede01f5ebc4b072e9fc9824688e892de3",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-12-16T03:43:30.039Z"
     },
     {
       "filePath": "tests/transactionalsystem.Tests/transactionalsystem.Tests.csproj",
