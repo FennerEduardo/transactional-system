@@ -9,7 +9,7 @@ namespace transactionalsystem.Api;
 // ghk:implements TransactionalSystem
 public static class TransactionalSystemEndpoints
 {
-    private static readonly Dictionary<string, int> StatusCodes = new() { ["created"] = 202, ["replayed"] = 200, ["in-progress"] = 409 };
+    private static readonly Dictionary<string, int> StatusCodes = new() { ["created"] = 202, ["replayed"] = 200, ["in-progress"] = 409, ["key-reused"] = 422 };
 
     private static JwtTenant.TokenClaims? Claims(HttpRequest request, IConfiguration config) =>
         JwtTenant.ClaimsFrom(request.Headers.Authorization.ToString(), config["Jwt:Secret"] ?? config["JWT_SECRET"]);
@@ -51,6 +51,31 @@ public static class TransactionalSystemEndpoints
                 return Problems.Error(request, 403, e.Message, "FORBIDDEN");
             }
         });
+        // Named queries (3.8.0 PD-05): none. A By<Field> query requires that filter.
+        app.MapGet("/api/v1/transactional-system/queries/{name}", async (string name, HttpRequest request, CommandService commands, IConfiguration config) =>
+        {
+            string[] publicQueries = [];
+            if ((Claims(request, config) ?? Anonymous(publicQueries.Contains(name))) is not { } claims) return Unauthorized(request);
+            var filters = request.Query.Where(q => q.Key is not ("page" or "size")).ToDictionary(q => q.Key, q => q.Value.ToString());
+            int.TryParse(request.Query["page"], out var page);
+            int.TryParse(request.Query["size"], out var size);
+            try
+            {
+                return Results.Json(await commands.QueryAsync(claims.Tenant, "TransactionalSystem", name, filters, page == 0 ? 1 : page, size == 0 ? 20 : size, new Caller(claims.Subject, claims.Roles, claims.Permissions)));
+            }
+            catch (ForbiddenException e)
+            {
+                return Problems.Error(request, 403, e.Message, "FORBIDDEN");
+            }
+            catch (NotFoundException e)
+            {
+                return Problems.Error(request, 404, e.Message, "NOT_FOUND");
+            }
+            catch (DomainValidationException e)
+            {
+                return Problems.Error(request, 422, e.Message, e.Errors is null ? "DOMAIN_RULE" : "VALIDATION", e.Errors);
+            }
+        });
         app.MapPost("/api/v1/transactional-system/{id}/{command}", async (string id, string command, HttpRequest request, CommandService commands, IConfiguration config) =>
         {
             if (Claims(request, config) is not { } claims) return Unauthorized(request);
@@ -66,6 +91,9 @@ public static class TransactionalSystemEndpoints
                 // RFC 9457: a request still in progress is a problem, not a command result.
                 if (result.Status == "in-progress" && Problems.IsProblem)
                     return Problems.Error(request, 409, "A request with this Idempotency-Key is still in progress", "IDEMPOTENCY_IN_PROGRESS");
+                // 3.8.0 PD-02: the same Idempotency-Key with another body.
+                if (result.Status == "key-reused" && Problems.IsProblem)
+                    return Problems.Error(request, 422, "This Idempotency-Key was used with another request body", "IDEMPOTENCY_KEY_REUSED");
                 return Results.Json(result, statusCode: StatusCodes.GetValueOrDefault(result.Status, 200));
             }
             catch (ForbiddenException e)

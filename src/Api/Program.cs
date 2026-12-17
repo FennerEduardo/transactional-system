@@ -20,6 +20,12 @@ var app = builder.Build();
 // GHK_MIGRATE=false when a migration job owns the schema; without DATABASE_URL (unit tests) nothing to migrate.
 if (app.Configuration["DATABASE_URL"] is not null && app.Configuration["GHK_MIGRATE"] != "false")
     await Schema.MigrateAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
+// The scheduled commands of the features (Scheduler); GHK_SCHEDULER=false turns them off.
+if (app.Configuration["DATABASE_URL"] is not null)
+{
+    var scheduler = Scheduler.Start(app.Services.GetRequiredService<CommandService>());
+    app.Lifetime.ApplicationStopping.Register(scheduler.Dispose);
+}
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapTransactionalSystemEndpoints();
 app.Run();

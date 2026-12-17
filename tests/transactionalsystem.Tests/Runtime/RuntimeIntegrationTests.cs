@@ -117,6 +117,17 @@ public sealed class RuntimeIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task IT2b_SameKeyWithAnotherBodyIsRefused()
+    {
+        var service = new CommandService(_db, _schema);
+        var other = new Dictionary<string, object?>(Payload) { ["ghk_probe"] = "another body" };
+        await service.HandleAsync(new("t1", "agg-r", Command, Payload, IdempotencyKey: "key-r"));
+        Assert.Equal("replayed", (await service.HandleAsync(new("t1", "agg-r", Command, new Dictionary<string, object?>(Payload), IdempotencyKey: "key-r"))).Status);
+        Assert.Equal("key-reused", (await service.HandleAsync(new("t1", "agg-r", Command, other, IdempotencyKey: "key-r"))).Status);
+        Assert.Equal(1, await Count("ghk_outbox", "aggregate_id = $1", "agg-r"));
+    }
+
+    [Fact]
     public async Task IT3_ConcurrentRelaysPublishExactlyOnce()
     {
         var service = new CommandService(_db, _schema);

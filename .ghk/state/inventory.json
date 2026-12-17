@@ -7,8 +7,8 @@
       "checksum": "a5b7ba91b09662e3587bb3cb083d37b7387f7c4f155eae39254605b578199355",
       "contracts": {
         "contracts/transactional-system/ADR-TransactionalSystem.md": "4659660b8de94b6cd9effba0b397b9ed5b84bf7cf263b9af2f4341d37368287d",
-        "contracts/transactional-system/openapi.json": "7b3b0252f4e2620ac582ef867a12ab61c097e6bfbae85d121f2bf7a982167956",
-        "openapi.json": "0836f5ebd2a0a92228843bd9d83c2a6de41e3bf58b5b8f1efaf0189b0d8fb719",
+        "contracts/transactional-system/openapi.json": "87b5a9860d6405f51ab3a2cd4ad4a4ddc034f271b87f49f7ede6405bc6f8c64c",
+        "openapi.json": "c67b17a49d46be1d99de1c11391f881ad4be9a74a97cea2ae373792510044360",
         "contracts/transactional-system/asyncapi.json": "5717dfff015b7d1283d595bfc37febd4714ac21ac2c335c74889b4ce8ddc12dc",
         "asyncapi.json": "40923e6dedd4a9bdd30e9ed3553a8a946671afac767798c2bb5e459cc23d154d",
         "src/Contracts/TransactionalSystemContract.cs": "d62d4b8da6c3d7ed7e9b83355d2a462ea52264b2ab680c5c08f61b9c49e436ae"
@@ -68,9 +68,9 @@
     {
       "filePath": "contracts/transactional-system/openapi.json",
       "type": "openapi",
-      "checksum": "7b3b0252f4e2620ac582ef867a12ab61c097e6bfbae85d121f2bf7a982167956",
+      "checksum": "87b5a9860d6405f51ab3a2cd4ad4a4ddc034f271b87f49f7ede6405bc6f8c64c",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-12-08T06:46:58.766Z"
+      "generatedAt": "2026-12-17T15:04:38.835Z"
     },
     {
       "filePath": "docker-compose.yml",
@@ -138,9 +138,9 @@
     {
       "filePath": "openapi.json",
       "type": "openapi",
-      "checksum": "0836f5ebd2a0a92228843bd9d83c2a6de41e3bf58b5b8f1efaf0189b0d8fb719",
+      "checksum": "c67b17a49d46be1d99de1c11391f881ad4be9a74a97cea2ae373792510044360",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-12-08T06:46:58.766Z"
+      "generatedAt": "2026-12-17T15:04:38.835Z"
     },
     {
       "filePath": "prompts/transactional-system/brief.md",
@@ -180,9 +180,9 @@
     {
       "filePath": "src/Api/Program.cs",
       "type": "test",
-      "checksum": "580ce3b147f4e17d599f15a4156234010c3e0db8284fbda3ff6962bb2f0d6b77",
+      "checksum": "f944ff39e7a1303b1c5ecc8ca5ebdbc30433ec7cb244d2a207c51e74c59b7dda",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-10-25T04:55:37.929Z"
+      "generatedAt": "2026-12-17T15:04:38.835Z"
     },
     {
       "filePath": "src/Api/ServiceDefaults/Extensions.cs",
@@ -194,9 +194,9 @@
     {
       "filePath": "src/Api/TransactionalSystemEndpoints.cs",
       "type": "test",
-      "checksum": "eaa922c91e9acb95a81c6de5998b9273fc59a7f1e484934019bf5b65708edbe6",
+      "checksum": "ef91bdc702f7b74f36405fdbf845b295741c4dfa327688085d80750417802fa3",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-11-28T09:46:53.300Z"
+      "generatedAt": "2026-12-17T15:04:38.835Z"
     },
     {
       "filePath": "src/Api/Workers/OutboxRelayWorker.cs",
@@ -257,9 +257,9 @@
     {
       "filePath": "src/Runtime/CommandService.cs",
       "type": "test",
-      "checksum": "d5fc1d0e0e0ca22abae00d1efc34c6a78a28dc04621d8bdf6ff28480d1a43bb1",
+      "checksum": "36c0a5bd9a9a5bf841c04505411a378f33a6df13b86f21778a2e03d0a412966b",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-12-11T01:42:02.296Z"
+      "generatedAt": "2026-12-17T15:04:38.835Z"
     },
     {
       "filePath": "src/Runtime/Connections.cs",
@@ -271,9 +271,9 @@
     {
       "filePath": "src/Runtime/Contract.cs",
       "type": "test",
-      "checksum": "53e451b98a59ecdb41a75ef74631e4f9b5fc5caefe85e777d4773f5f13ca4d28",
+      "checksum": "8420606d80d06c9f85ce95855e84055f2e381fb94f0b415ee642fa4642513e2d",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-11-28T09:46:53.300Z"
+      "generatedAt": "2026-12-17T15:04:38.835Z"
     },
     {
       "filePath": "src/Runtime/InboxConsumer.cs",
@@ -302,6 +302,13 @@
       "checksum": "63575dcb8d4709d836f02505f7a3c865924bde5d5fcb30aed0e72b486589c93b",
       "feature": "features/transactional-system.feature",
       "generatedAt": "2026-10-25T04:55:37.929Z"
+    },
+    {
+      "filePath": "src/Runtime/Scheduler.cs",
+      "type": "test",
+      "checksum": "e9a9a2d4f014ff901a4f8699ef11f67e6d97d638b6a98c4bfefc41dfa368da58",
+      "feature": "features/transactional-system.feature",
+      "generatedAt": "2026-12-17T15:04:38.835Z"
     },
     {
       "filePath": "src/Runtime/Schema.cs",
@@ -362,16 +369,23 @@
     {
       "filePath": "tests/transactionalsystem.Tests/Runtime/RuntimeIntegrationTests.cs",
       "type": "test",
-      "checksum": "695b7e7804f2e8a0be4df6a27c354958eef9fe929ccf38af334c6911a5c17c1f",
+      "checksum": "e9a06433487729c4689f4549efdddcc416f8403be6ef38b839b9c33624d51e96",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-12-11T01:42:02.296Z"
+      "generatedAt": "2026-12-17T15:04:38.835Z"
+    },
+    {
+      "filePath": "tests/transactionalsystem.Tests/Runtime/SchedulerTests.cs",
+      "type": "test",
+      "checksum": "18b0fde278f5bf4de07499a251120e6aa8591a21e7bcb0d0bc942784a6ae5fd6",
+      "feature": "features/transactional-system.feature",
+      "generatedAt": "2026-12-17T15:04:38.835Z"
     },
     {
       "filePath": "tests/transactionalsystem.Tests/Steps/GhkApi.cs",
       "type": "test",
-      "checksum": "1d568ed08b066a5582e0fcd15ffd1d516a333c4a94cd12db364a7b8c613f8314",
+      "checksum": "1abd97f3ab2aacbbd44a5be2c9074461f28431fd223ab4a1cce00c38c9c2f754",
       "feature": "features/transactional-system.feature",
-      "generatedAt": "2026-12-16T03:43:30.039Z"
+      "generatedAt": "2026-12-17T15:04:38.835Z"
     },
     {
       "filePath": "tests/transactionalsystem.Tests/Steps/TransactionalSystemStepDefinitions.cs",

@@ -42,6 +42,22 @@ public sealed class CommandService
 
     public sealed record Result(string Status, string AggregateId, string? EventType = null, long? Version = null);
 
+    /// <summary>
+    /// 3.8.0 PD-02: the fingerprint of a command's body (keys sorted), kept with its Idempotency-Key. The same key with
+    /// another body is refused (key-reused, 422) instead of answering the first request's result.
+    /// </summary>
+    public static string BodyFingerprint(IReadOnlyDictionary<string, object?>? payload)
+    {
+        static System.Text.Json.Nodes.JsonNode? Sorted(System.Text.Json.Nodes.JsonNode? node) => node switch
+        {
+            System.Text.Json.Nodes.JsonObject o => new System.Text.Json.Nodes.JsonObject(o.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, Sorted(p.Value)))),
+            System.Text.Json.Nodes.JsonArray a => new System.Text.Json.Nodes.JsonArray(a.Select(Sorted).ToArray()),
+            _ => node?.DeepClone()
+        };
+        var canonical = Sorted(JsonSerializer.SerializeToNode(payload ?? new Dictionary<string, object?>()))?.ToJsonString() ?? "{}";
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(canonical)))[..32].ToLowerInvariant();
+    }
+
     public sealed record Snapshot(string State, long Version);
 
     /// <summary>A page of the reads: each item has id, state, version and the fields its commands wrote.</summary>
@@ -126,9 +142,15 @@ public sealed class CommandService
     {
         if (req.IdempotencyKey is { } key)
         {
+            // 3.8.0 PD-02: the body's fingerprint goes in a row of its own (<key>#body); the response keeps its shape.
+            var body = BodyFingerprint(req.Payload);
             var claimed = await Exec(conn, $"INSERT INTO {_s}.ghk_idempotency (tenant_id, key, status) VALUES ($1, $2, 'PROCESSING') ON CONFLICT DO NOTHING", ct, req.TenantId, key);
             if (claimed == 0)
             {
+                await using (var seen = new NpgsqlCommand($"SELECT status, response FROM {_s}.ghk_idempotency WHERE tenant_id = $1 AND key = $2", conn) { Parameters = { new() { Value = req.TenantId }, new() { Value = key + "#body" } } })
+                {
+                    if (await seen.ExecuteScalarAsync(ct) is string seenBody && seenBody != body) return new Result("key-reused", req.AggregateId);
+                }
                 await using var read = new NpgsqlCommand($"SELECT status, response FROM {_s}.ghk_idempotency WHERE tenant_id = $1 AND key = $2", conn) { Parameters = { new() { Value = req.TenantId }, new() { Value = key } } };
                 await using var reader = await read.ExecuteReaderAsync(ct);
                 if (await reader.ReadAsync(ct) && reader.GetString(0) == "COMPLETED")
@@ -138,6 +160,7 @@ public sealed class CommandService
                 }
                 return new Result("in-progress", req.AggregateId);
             }
+            await Exec(conn, $"INSERT INTO {_s}.ghk_idempotency (tenant_id, key, status) VALUES ($1, $2, $3)", ct, req.TenantId, key + "#body", body);
         }
 
         if (!Aggregates.TryGetValue(req.Type, out var apply)) throw new DomainValidationException($"Unknown aggregate type {req.Type}");
@@ -237,6 +260,37 @@ public sealed class CommandService
     public async Task<ListResult> ListAsync(string tenantId, string aggregateType, IReadOnlyDictionary<string, string>? filters = null, int page = 1, int size = 20, Caller? caller = null)
     {
         if (caller is not null && Contracts.All.TryGetValue(aggregateType, out var contract)) Contracts.Authorize(contract.List, caller, $"{aggregateType}.list");
+        return await ItemsAsync(tenantId, aggregateType, filters, page, size, caller);
+    }
+
+    /// <summary>
+    /// A named query of the features (3.8.0 PD-05), GET &lt;route&gt;/queries/&lt;name&gt;: the list with the query's own roles.
+    /// A By&lt;Field&gt; query requires that filter (422). An unknown name is not found.
+    /// </summary>
+    public async Task<ListResult> QueryAsync(string tenantId, string aggregateType, string name, IReadOnlyDictionary<string, string>? filters = null, int page = 1, int size = 20, Caller? caller = null)
+    {
+        var key = name.Replace('-', '_');
+        if (!Contracts.All.TryGetValue(aggregateType, out var contract) || !contract.Queries.TryGetValue(key, out var query)) throw new NotFoundException($"{aggregateType} has no query {name}");
+        Contracts.Authorize(query.Operation, caller, $"{aggregateType}.{key}");
+        if (query.By is { } by && (filters is null || !filters.TryGetValue(by, out var value) || string.IsNullOrEmpty(value)))
+            throw new DomainValidationException($"{by} is required") { Errors = [new FieldError(by, "required", $"{by} is required")] };
+        return await ItemsAsync(tenantId, aggregateType, filters, page, size, caller);
+    }
+
+    /// <summary>Every live aggregate of a type, in every tenant: what a scheduled command runs on (Scheduler).</summary>
+    public async Task<IReadOnlyList<(string TenantId, string Id)>> ScheduledTargetsAsync(string aggregateType)
+    {
+        await using var conn = await _db.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand($"SELECT tenant_id, id FROM {_s}.ghk_aggregates WHERE aggregate_type = $1 AND NOT deleted ORDER BY tenant_id, id", conn);
+        cmd.Parameters.Add(new NpgsqlParameter { Value = aggregateType });
+        var targets = new List<(string, string)>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync()) targets.Add((reader.GetString(0), reader.GetString(1)));
+        return targets;
+    }
+
+    private async Task<ListResult> ItemsAsync(string tenantId, string aggregateType, IReadOnlyDictionary<string, string>? filters, int page, int size, Caller? caller)
+    {
         var p = Math.Max(1, page);
         var n = Math.Clamp(size, 1, 200);
         var where = new List<string> { "tenant_id = $1", "aggregate_type = $2", "NOT deleted" };

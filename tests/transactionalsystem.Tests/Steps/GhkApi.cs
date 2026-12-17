@@ -51,6 +51,23 @@ public sealed class GhkApi(string route, string[] roles, string[] permissions)
         _answers.Add(await Call(HttpMethod.Post, $"{route}/{_aggregateId}/{_lastCommand}", _lastActor, _lastBody, _lastKey));
     }
 
+    /// <summary>The previous request's Idempotency-Key with another body: <c>change</c> merged into its body (3.8.0 PD-02).</summary>
+    public async Task RepeatChanged(string name, string sample, string change)
+    {
+        if (_lastCommand is null) await Command(name, sample);
+        var body = JsonNode.Parse(string.IsNullOrWhiteSpace(_lastBody) ? "{}" : _lastBody) as JsonObject ?? new JsonObject();
+        foreach (var (field, value) in (JsonNode.Parse(change) as JsonObject)!) body[field] = value?.DeepClone();
+        _answers.Add(await Call(HttpMethod.Post, $"{route}/{_aggregateId}/{_lastCommand}", _lastActor, body.ToJsonString(), _lastKey));
+    }
+
+    /// <summary>The last answer refused an Idempotency-Key used with another body: 422 IDEMPOTENCY_KEY_REUSED.</summary>
+    public void ExpectKeyReused()
+    {
+        var a = Last();
+        var reused = Text(a.Body?["code"]) == "IDEMPOTENCY_KEY_REUSED" || Text(a.Body?["status"]) == "key-reused";
+        if (a.Status != 422 || !reused) throw new GhkStepFailedException($"Expected 422 IDEMPOTENCY_KEY_REUSED, got {a.Status}: {a.Body?.ToJsonString()}");
+    }
+
     public void WithoutAccess() => _actor = "no-access";
 
     public async Task Read(bool asOther) => _answers.Add(await Call(HttpMethod.Get, $"{route}/{_aggregateId}", asOther ? "other" : _actor, null, null));

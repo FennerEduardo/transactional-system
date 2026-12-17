@@ -31,6 +31,28 @@ public sealed class AggregateContract
     public Dictionary<string, string> Grants { get; init; } = new();
     /// <summary>BOLA (OWASP API1): the field that names the owner (@owner:field); null when the tenant owns the aggregate.</summary>
     public string? Owner { get; init; }
+    /// <summary>Named queries (GET &lt;route&gt;/queries/&lt;name&gt;, 3.8.0 PD-05).</summary>
+    public Dictionary<string, QueryContract> Queries { get; init; } = new();
+    /// <summary>Scheduled commands (Scheduler).</summary>
+    public ScheduleContract[] Schedules { get; init; } = [];
+}
+
+/// <summary>A named query: its roles, and the field a By&lt;Field&gt; query requires.</summary>
+public sealed class QueryContract
+{
+    public string[] Roles { get; init; } = [];
+    public string[] Permissions { get; init; } = [];
+    public bool Public { get; init; }
+    public string? By { get; init; }
+    public OperationContract Operation => new() { Roles = Roles, Permissions = Permissions, Public = Public };
+}
+
+/// <summary>A scheduled command: a five-field cron (UTC) or an interval in ms.</summary>
+public sealed class ScheduleContract
+{
+    public string Command { get; init; } = "";
+    public string? Cron { get; init; }
+    public long? EveryMs { get; init; }
 }
 
 /// <summary>Who calls: the roles and permissions of the validated token.</summary>
@@ -53,7 +75,7 @@ public sealed record FieldError(string Field, string Rule, string Message);
 /// </summary>
 public static class Contracts
 {
-    private const string Json = "{\"TransactionalSystem\":{\"fields\":[],\"commands\":{\"process_transactional_system\":{\"fields\":[],\"roles\":[],\"permissions\":[],\"deletes\":false}},\"list\":{\"roles\":[],\"permissions\":[],\"public\":false},\"get\":{\"roles\":[],\"permissions\":[],\"public\":false},\"grants\":{},\"owner\":null}}";
+    private const string Json = "{\"TransactionalSystem\":{\"fields\":[],\"commands\":{\"process_transactional_system\":{\"fields\":[],\"roles\":[],\"permissions\":[],\"deletes\":false}},\"list\":{\"roles\":[],\"permissions\":[],\"public\":false},\"get\":{\"roles\":[],\"permissions\":[],\"public\":false},\"grants\":{},\"owner\":null,\"queries\":{},\"schedules\":[]}}";
 
     public static readonly IReadOnlyDictionary<string, AggregateContract> All =
         JsonSerializer.Deserialize<Dictionary<string, AggregateContract>>(Json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
