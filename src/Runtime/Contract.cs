@@ -81,7 +81,7 @@ public static class Contracts
         JsonSerializer.Deserialize<Dictionary<string, AggregateContract>>(Json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
 
     /// <summary>Fields that are secrets (a password): validated, never stored in the read model or the events.</summary>
-    public static readonly Regex Secret = new("^(password|password_confirmation|current_password|new_password|passwd|secret|token|api_key|apikey)$", RegexOptions.IgnoreCase);
+    public static readonly Regex Secret = new("^(password|password_?confirmation|current_?password|new_?password|passwd|secret|token|api_?key)$", RegexOptions.IgnoreCase);
     private static readonly Regex Email = new(@"^[^\s@]+@[^\s@]+\.[^\s@]+$");
     private static readonly Regex Uuid = new("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOptions.IgnoreCase);
 
@@ -158,6 +158,7 @@ public static class Contracts
                     // Money (K-03): a decimal amount as text, never a float, with at most the decimals of its currency.
                     case "money" when !(v.ValueKind == JsonValueKind.String && MoneyText.IsMatch(v.GetString()!) && Decimals(v.GetString()!) <= Money.ScaleOf(CurrencyOf(payload))):
                         Fail(name, $"must be an amount as text with at most {Money.ScaleOf(CurrencyOf(payload))} decimals, e.g. \"1250.00\""); break;
+                    case "unsigned" when Text(v).Trim().StartsWith('-'): Fail(name, "must not be negative"); break;
                     case "currency" when !(v.ValueKind == JsonValueKind.String && Regex.IsMatch(v.GetString()!, "^[A-Z]{3}$")): Fail(name, "must be an ISO 4217 currency code, e.g. \"COP\""); break;
                 }
             }
@@ -198,7 +199,7 @@ public static class Contracts
     /// <summary>The currency of a payload's money fields: its currency field, else GHK_DEFAULT_CURRENCY.</summary>
     private static string CurrencyOf(IReadOnlyDictionary<string, object?> payload)
     {
-        foreach (var k in new[] { "currency", "moneda", "currency_code" })
+        foreach (var k in new[] { "currency", "moneda", "divisa", "currency_code", "currencyCode", "Currency", "Moneda", "Divisa", "CurrencyCode" })
             if (payload.TryGetValue(k, out var raw) && ToElement(raw) is { ValueKind: JsonValueKind.String } e && e.GetString() is { Length: > 0 } s) return s.ToUpperInvariant();
         return (Environment.GetEnvironmentVariable("GHK_DEFAULT_CURRENCY") ?? "").ToUpperInvariant();
     }
